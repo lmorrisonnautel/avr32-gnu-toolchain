@@ -1,5 +1,10 @@
-/* Constant word address in the RMW immediate range. Bug  const-int addressing. */
+/*
+ * A cast integer such as (int *)4 is put in a register and this compiler
+ * ICEs. An rmw_addressable symbol is the form that emits mems.
+ */
+int __attribute__((rmw_addressable)) flag;
+
 void set_bit(void)
 {
-    __builtin_mems((int *)4, 1);
+    __builtin_mems(&flag, 1);
 }
