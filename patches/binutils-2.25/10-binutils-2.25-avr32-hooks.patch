@@ -1,0 +1,243 @@
+# Register the AVR32 port with Binutils 2.25.
+# The Atmel series still creates the bfd, gas, ld, and opcode sources.
+# These are the hooks whose context moved between 2.23.1 and 2.25.1:
+# the bfd vector, the opcode objects, and the shared linker script.
+--- a/bfd/configure.ac
++++ b/bfd/configure.ac
+@@ -730,6 +730,7 @@
+     arm_pei_wince_be_vec)	 tb="$tb pei-arm-wince.lo pei-arm.lo peigen.lo cofflink.lo " ;;
+     arm_pei_wince_le_vec)	 tb="$tb pei-arm-wince.lo pei-arm.lo peigen.lo cofflink.lo " ;;
+     avr_elf32_vec)		 tb="$tb elf32-avr.lo elf32.lo $elf" ;;
++    bfd_elf32_avr32_vec)		 tb="$tb elf32-avr32.lo elf32.lo $elf" ;;
+     bfin_elf32_vec)		 tb="$tb elf32-bfin.lo elf32.lo $elf" ;;
+     bfin_elf32_fdpic_vec)	 tb="$tb elf32-bfin.lo elf32.lo $elf" ;;
+     bout_be_vec)		 tb="$tb bout.lo aout32.lo" ;;
+--- a/bfd/targets.c
++++ b/bfd/targets.c
+@@ -604,6 +604,7 @@
+ extern const bfd_target arm_pei_wince_be_vec;
+ extern const bfd_target arm_pei_wince_le_vec;
+ extern const bfd_target avr_elf32_vec;
++extern const bfd_target bfd_elf32_avr32_vec;
+ extern const bfd_target bfin_elf32_vec;
+ extern const bfd_target bfin_elf32_fdpic_vec;
+ extern const bfd_target bout_be_vec;
+@@ -998,6 +999,7 @@
+ 	&arm_pei_wince_le_vec,
+ 
+ 	&avr_elf32_vec,
++	&bfd_elf32_avr32_vec,
+ 
+ 	&bfin_elf32_vec,
+ 	&bfin_elf32_fdpic_vec,
+--- a/opcodes/configure.ac
++++ b/opcodes/configure.ac
+@@ -257,6 +257,7 @@
+ 	bfd_arc_arch)		ta="$ta arc-dis.lo arc-opc.lo arc-ext.lo" ;;
+ 	bfd_arm_arch)		ta="$ta arm-dis.lo" ;;
+ 	bfd_avr_arch)		ta="$ta avr-dis.lo" ;;
++	bfd_avr32_arch)		ta="$ta avr32-asm.lo avr32-dis.lo avr32-opc.lo" ;;
+ 	bfd_bfin_arch)		ta="$ta bfin-dis.lo" ;;
+ 	bfd_cr16_arch)		ta="$ta cr16-dis.lo cr16-opc.lo" ;;
+ 	bfd_cris_arch)		ta="$ta cris-dis.lo cris-opc.lo cgen-bitset.lo" ;;
+--- a/opcodes/Makefile.am
++++ b/opcodes/Makefile.am
+@@ -104,6 +104,9 @@
+ 	arc-opc.c \
+ 	arm-dis.c \
+ 	avr-dis.c \
++	avr32-asm.c \
++	avr32-dis.c \
++	avr32-opc.c \
+ 	bfin-dis.c \
+ 	cgen-asm.c \
+ 	cgen-bitset.c \
+--- a/ld/genscripts.sh
++++ b/ld/genscripts.sh
+@@ -93,8 +93,14 @@
+ EMULATION_NAME=$3
+ TOOL_LIB=$4
+ 
+-# Include the emulation-specific parameters:
+-CUSTOMIZER_SCRIPT="${srcdir}/emulparams/${EMULATION_NAME}.sh"
++# Include the emulation-specific parameters.
++# Device emulations share emulparams/avr32elf.sh. Binutils 2.23
++# passed that name as an extra genscripts argument. 2.25 stopped
++# forwarding it, so map the emulation name here.
++case ${EMULATION_NAME} in
++avr32elf_*) CUSTOMIZER_SCRIPT="${srcdir}/emulparams/avr32elf.sh" ;;
++*) CUSTOMIZER_SCRIPT="${srcdir}/emulparams/${EMULATION_NAME}.sh" ;;
++esac
+ . ${CUSTOMIZER_SCRIPT}
+ 
+ if test -d ldscripts; then
+--- a/ld/Makefile.am
++++ b/ld/Makefile.am
+@@ -194,6 +194,80 @@
+ 	eavrxmega6.c \
+ 	eavrxmega7.c \
+ 	eavrtiny.c   \
++	eavr32elf_ap7000.c \
++	eavr32elf_ap7001.c \
++	eavr32elf_ap7002.c \
++	eavr32elf_ap7200.c \
++	eavr32elf_uc3a0128.c \
++	eavr32elf_uc3a0256.c \
++	eavr32elf_uc3a0512.c \
++	eavr32elf_uc3a0512es.c \
++	eavr32elf_uc3a1128.c \
++	eavr32elf_uc3a1256.c \
++	eavr32elf_uc3a1512es.c \
++	eavr32elf_uc3a1512.c \
++	eavr32elf_uc3a364.c \
++	eavr32elf_uc3a364s.c \
++	eavr32elf_uc3a3128.c \
++	eavr32elf_uc3a3128s.c \
++	eavr32elf_uc3a3256.c \
++	eavr32elf_uc3a3256s.c \
++	eavr32elf_uc3a464.c \
++	eavr32elf_uc3a464s.c \
++	eavr32elf_uc3a4128.c \
++	eavr32elf_uc3a4128s.c \
++	eavr32elf_uc3a4256.c \
++	eavr32elf_uc3a4256s.c \
++	eavr32elf_uc3b064.c \
++	eavr32elf_uc3b0128.c \
++	eavr32elf_uc3b0256es.c \
++	eavr32elf_uc3b0256.c \
++	eavr32elf_uc3b0512.c \
++	eavr32elf_uc3b0512revc.c \
++	eavr32elf_uc3b164.c \
++	eavr32elf_uc3b1128.c \
++	eavr32elf_uc3b1256es.c \
++	eavr32elf_uc3b1256.c \
++	eavr32elf_uc3b1512.c \
++	eavr32elf_uc3b1512revc.c \
++	eavr32elf_uc64d3.c \
++	eavr32elf_uc128d3.c \
++	eavr32elf_uc64d4.c \
++	eavr32elf_uc128d4.c \
++	eavr32elf_uc3c0512crevc.c \
++	eavr32elf_uc3c1512crevc.c \
++	eavr32elf_uc3c2512crevc.c \
++	eavr32elf_uc3l0256.c \
++	eavr32elf_uc3l0128.c \
++	eavr32elf_mxt2952t.c \
++	eavr32elf_mxt540e.c \
++	eavr32elf_mxt768e.c \
++	eavr32elf_mxt1664s.c \
++	eavr32elf_mxt1664eng.c \
++	eavr32elf_uc3l064.c \
++	eavr32elf_uc3l032.c \
++	eavr32elf_uc3l016.c \
++	eavr32elf_uc3l064revb.c \
++	eavr32elf_uc64l3u.c \
++	eavr32elf_uc128l3u.c \
++	eavr32elf_uc256l3u.c \
++	eavr32elf_uc64l4u.c \
++	eavr32elf_uc128l4u.c \
++	eavr32elf_uc256l4u.c \
++	eavr32elf_uc128l5.c \
++	eavr32elf_uc3c064c.c \
++	eavr32elf_uc3c0128c.c \
++	eavr32elf_uc3c0256c.c \
++	eavr32elf_uc3c0512c.c \
++	eavr32elf_uc3c164c.c \
++	eavr32elf_uc3c1128c.c \
++	eavr32elf_uc3c1256c.c \
++	eavr32elf_uc3c1512c.c \
++	eavr32elf_uc3c264c.c \
++	eavr32elf_uc3c2128c.c \
++	eavr32elf_uc3c2256c.c \
++	eavr32elf_uc3c2512c.c \
++	eavr32linux.c \
+ 	ecoff_i860.c \
+ 	ecoff_sparc.c \
+ 	ecrisaout.c \
+@@ -854,6 +928,86 @@
+   $(srcdir)/emultempl/avrelf.em $(ELF_DEPS) $(srcdir)/scripttempl/avrtiny.sc \
+   ${GEN_DEPENDS}
+ 
++eavr32elf_ap7000.c \
++eavr32elf_ap7001.c \
++eavr32elf_ap7002.c \
++eavr32elf_ap7200.c \
++eavr32elf_uc3a0128.c \
++eavr32elf_uc3a0256.c \
++eavr32elf_uc3a0512.c \
++eavr32elf_uc3a0512es.c \
++eavr32elf_uc3a1128.c \
++eavr32elf_uc3a1256.c \
++eavr32elf_uc3a1512es.c \
++eavr32elf_uc3a1512.c \
++eavr32elf_uc3a364.c \
++eavr32elf_uc3a364s.c \
++eavr32elf_uc3a3128.c \
++eavr32elf_uc3a3128s.c \
++eavr32elf_uc3a3256.c \
++eavr32elf_uc3a3256s.c \
++eavr32elf_uc3a464.c \
++eavr32elf_uc3a464s.c \
++eavr32elf_uc3a4128.c \
++eavr32elf_uc3a4128s.c \
++eavr32elf_uc3a4256.c \
++eavr32elf_uc3a4256s.c \
++eavr32elf_uc3b064.c \
++eavr32elf_uc3b0128.c \
++eavr32elf_uc3b0256es.c \
++eavr32elf_uc3b0256.c \
++eavr32elf_uc3b0512.c \
++eavr32elf_uc3b0512revc.c \
++eavr32elf_uc3b164.c \
++eavr32elf_uc3b1128.c \
++eavr32elf_uc3b1256es.c \
++eavr32elf_uc3b1256.c \
++eavr32elf_uc3b1512.c \
++eavr32elf_uc3b1512revc.c \
++eavr32elf_uc64d3.c \
++eavr32elf_uc128d3.c \
++eavr32elf_uc64d4.c \
++eavr32elf_uc128d4.c \
++eavr32elf_uc3c0512crevc.c \
++eavr32elf_uc3c1512crevc.c \
++eavr32elf_uc3c2512crevc.c \
++eavr32elf_uc3l0256.c \
++eavr32elf_uc3l0128.c \
++eavr32elf_mxt2952t.c \
++eavr32elf_mxt540e.c \
++eavr32elf_mxt768e.c \
++eavr32elf_mxt1664s.c \
++eavr32elf_mxt1664eng.c \
++eavr32elf_uc3l064.c \
++eavr32elf_uc3l032.c \
++eavr32elf_uc3l016.c \
++eavr32elf_uc3l064revb.c \
++eavr32elf_uc64l3u.c \
++eavr32elf_uc128l3u.c \
++eavr32elf_uc256l3u.c \
++eavr32elf_uc64l4u.c \
++eavr32elf_uc128l4u.c \
++eavr32elf_uc256l4u.c \
++eavr32elf_uc128l5.c \
++eavr32elf_uc3c064c.c \
++eavr32elf_uc3c0128c.c \
++eavr32elf_uc3c0256c.c \
++eavr32elf_uc3c0512c.c \
++eavr32elf_uc3c164c.c \
++eavr32elf_uc3c1128c.c \
++eavr32elf_uc3c1256c.c \
++eavr32elf_uc3c1512c.c \
++eavr32elf_uc3c264c.c \
++eavr32elf_uc3c2128c.c \
++eavr32elf_uc3c2256c.c \
++eavr32elf_uc3c2512c.c: $(srcdir)/emulparams/avr32elf.sh \
++  $(srcdir)/emultempl/avr32elf.em $(srcdir)/scripttempl/avr32.sc \
++  ${GEN_DEPENDS}
++
++eavr32linux.c: $(srcdir)/emulparams/avr32linux.sh \
++  $(srcdir)/emultempl/avr32elf.em $(srcdir)/scripttempl/elf.sc \
++  ${GEN_DEPENDS}
++
+ ecoff_i860.c: $(srcdir)/emulparams/coff_i860.sh \
+   $(srcdir)/emultempl/generic.em $(srcdir)/scripttempl/i860coff.sc ${GEN_DEPENDS}
+ 

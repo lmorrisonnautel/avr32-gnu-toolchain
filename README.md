@@ -64,6 +64,8 @@ Published tags are the names in [`image-tags`](image-tags) for the commit that w
 
 `4.4.7-fixes` is the same compiler plus one repair, published by its own workflow rather than [`image-tags`](image-tags): an integer `__builtin_mems` address emits `mems`. `3.4.3.820` and `official` stay on the unrepaired compiler.
 
+`binutils-2.25.1` keeps that same GCC 4.4.7 and Newlib 1.16.0 and builds them with Binutils 2.25.1, so a later compiler has an assembler and linker to land on. Its codegen oracle compares the official mnemonic baseline. `3.4.3.820` and `official` stay on Binutils 2.23.1.
+
 Git tag `v3.4.3.820` is the source snapshot for that image. Pushing `main`, pushing a `v*` tag, or running the workflow by hand publishes whatever [`image-tags`](image-tags) lists on that commit. A later port lists its own tags and leaves `3.4.3.820` off the list, so it does not replace the official image. Re-run the workflow on git tag `v3.4.3.820` to publish the official image again.
 
 The package is public: `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain`. A newly created GHCR package starts private, so a later package needs its visibility set to public before other CI jobs can pull it.

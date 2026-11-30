@@ -4,17 +4,23 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    # Fixes files publish 4.4.7-fixes from their own workflow. Ignoring this
-    # workflow file keeps a fixes-only commit from rebuilding 3.4.3.820.
+    # Fixes and Binutils 2.25 files publish their own tags. Ignoring this
+    # workflow file keeps those commits from rebuilding 3.4.3.820.
     paths-ignore:
       - "oracle/**"
       - ".github/workflows/oracle.yml"
       - ".github/workflows/oracle-fixes.yml"
+      - ".github/workflows/oracle-binutils.yml"
       - ".github/workflows/image.yml"
       - ".github/workflows/image-fixes.yml"
+      - ".github/workflows/image-binutils.yml"
       - "Dockerfile.fixes"
+      - "Dockerfile.binutils"
       - "patches/fixes/**"
+      - "patches/binutils-2.25/**"
       - "scripts/with-extra-patches.sh"
+      - "scripts/with-binutils-2.25.sh"
+      - "sources.binutils.list"
       - "README.md"
       - "LICENSE"
   workflow_dispatch:
