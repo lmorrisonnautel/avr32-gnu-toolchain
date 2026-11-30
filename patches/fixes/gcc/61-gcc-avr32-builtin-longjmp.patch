@@ -4,7 +4,7 @@
     (VUNSPEC_NOP3		       35)
 +   (VUNSPEC_BUILTIN_LONGJMP       36)
     ])
-@@ -1,9 +1,40 @@
+@@ -9000,9 +9000,40 @@
    [(set_attr "length" "2,4,8")
     (set_attr "type" "call,call,call")
     (set_attr "cc" "none,none,clobber")])
