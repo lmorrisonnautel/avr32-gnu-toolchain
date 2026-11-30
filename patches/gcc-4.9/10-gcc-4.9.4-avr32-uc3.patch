@@ -6463,7 +6463,7 @@
 +  "frsqrta.s %1, %0")
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.h
-@@ -0,0 +1,3204 @@
+@@ -0,0 +1,3202 @@
 +/*
 +   Definitions of target machine for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -6566,8 +6566,7 @@
 +  ((SYMBOL_REF_FLAGS (RTX) & (1 << SYMBOL_FLAG_RMW_ADDR_SHIFT)) != 0)
 +
 +
-+typedef struct minipool_labels
-+GTY ((chain_next ("%h.next"), chain_prev ("%h.prev")))
++typedef struct GTY ((chain_next ("%h.next"), chain_prev ("%h.prev"))) minipool_labels
 +{
 +  rtx label;
 +  struct minipool_labels *prev;
@@ -6577,8 +6576,7 @@
 +/* A C structure for machine-specific, per-function data.
 +   This is added to the cfun structure.  */
 +
-+typedef struct machine_function
-+GTY (())
++typedef struct GTY (()) machine_function
 +{
 +  /* Records the type of the current function.  */
 +  unsigned long func_type;
