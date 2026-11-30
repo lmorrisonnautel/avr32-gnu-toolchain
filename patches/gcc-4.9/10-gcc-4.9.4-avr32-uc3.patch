@@ -1154,7 +1154,7 @@
 +  [ (set (zero_extract:SI (match_operand:SI 0 "register_operand" "+r")
 +                          (match_operand:SI 1 "immediate_operand" "Ku05")
 +                          (match_operand:SI 2 "immediate_operand" "Ku05"))
-+         (match_operand 3 "register_operand" "r"))]
++         (match_operand:SI 3 "register_operand" "r"))]
 +  ""
 +  "bfins\t%0, %3, %2, %1"
 +  [(set_attr "type" "alu")
@@ -1254,7 +1254,7 @@
 +;;=============================================================================
 +(define_insn "pushm"
 +  [(set (mem:BLK (pre_dec:BLK (reg:SI SP_REGNUM)))
-+        (unspec:BLK [(match_operand 0 "const_int_operand" "")]
++        (unspec:BLK [(match_operand:SI 0 "const_int_operand" "")]
 +                    UNSPEC_PUSHM))]
 +  ""
 +  {
@@ -1431,7 +1431,7 @@
 +;;=============================================================================
 +
 +(define_insn "sub<mode>3"
-+  [(set (match_operand:INTM 0 "general_operand" "=r,r,r,r,r,r,r")
++  [(set (match_operand:INTM 0 "register_operand" "=r,r,r,r,r,r,r")
 +	(minus:INTM (match_operand:INTM 1 "register_const_int_operand" "0,r,0,r,0,r,Ks08")
 +		  (match_operand:INTM 2 "register_const_int_operand" "r,r,Ks08,Ks16,Ks21,0,r")))]
 +  ""
@@ -2643,7 +2643,7 @@
 +;;
 +;;=============================================================================
 +(define_insn "truncdisi2"
-+  [(set (match_operand:SI 0 "general_operand" "")
++  [(set (match_operand:SI 0 "register_operand" "")
 +	(truncate:SI (match_operand:DI 1 "general_operand" "")))]
 +  ""
 +  "truncdisi2")
@@ -3576,7 +3576,7 @@
 +   (set_attr "predicable" "yes")])
 +
 +(define_insn "return_<mode>reg"
-+  [(set (reg RETVAL_REGNUM) (match_operand:MOVM 0 "register_operand" "r"))
++  [(set (reg:MOVM RETVAL_REGNUM) (match_operand:MOVM 0 "register_operand" "r"))
 +   (use (reg RETVAL_REGNUM))
 +   (return)]
 +  "USE_RETURN_INSN (TRUE)"
@@ -3585,7 +3585,7 @@
 +   (set_attr "predicable" "yes")])
 +
 +(define_insn "return_<mode>reg_cond"
-+  [(set (reg RETVAL_REGNUM) (match_operand:MOVM 0 "register_operand" "r"))
++  [(set (reg:MOVM RETVAL_REGNUM) (match_operand:MOVM 0 "register_operand" "r"))
 +   (use (reg RETVAL_REGNUM))
 +   (set (pc) 
 +        (if_then_else (match_operator 1 "avr32_comparison_operator"
@@ -6463,7 +6463,7 @@
 +  "frsqrta.s %1, %0")
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.h
-@@ -0,0 +1,3202 @@
+@@ -0,0 +1,3201 @@
 +/*
 +   Definitions of target machine for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -6841,7 +6841,6 @@
 +Define this macro to be the number of bits in an addressable storage
 +unit (byte); normally 8.
 +*/
-+#define BITS_PER_UNIT 8
 +
 +/*
 +Number of bits in a word; normally 32.
