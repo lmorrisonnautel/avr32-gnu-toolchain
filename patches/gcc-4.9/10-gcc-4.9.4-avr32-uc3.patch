@@ -1255,8 +1255,8 @@
 +;; Implements the push instruction
 +;;=============================================================================
 +(define_insn "pushm"
-+  [(set (mem:BLK (pre_dec:BLK (reg:SI SP_REGNUM)))
-+        (unspec:BLK [(match_operand:SI 0 "const_int_operand" "")]
++  [(set (mem:SI (pre_dec:SI (reg:SI SP_REGNUM)))
++        (unspec:SI [(match_operand:SI 0 "const_int_operand" "")]
 +                    UNSPEC_PUSHM))]
 +  ""
 +  {
