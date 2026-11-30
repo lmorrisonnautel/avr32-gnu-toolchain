@@ -49,6 +49,11 @@ awk '
       skip_gcc_autoconf = 1
       next
     }
+    if (orig == "    \"${gmp_flags[@]}\"") {
+      print orig
+      print "    --enable-sjlj-exceptions"
+      next
+    }
     if (orig == "stage \"Bootstrap GCC (C, no headers)\"")
       in_bootstrap = 1
     if (in_bootstrap && orig == "make -j\"${NPROC}\" MAKEINFO=true") {
@@ -57,8 +62,10 @@ awk '
       print "bootstrap_status=$?"
       print "set -e"
       print "if [[ ${bootstrap_status} -ne 0 ]]; then"
-      print "  echo \"==== avr32/libgcc compiler diagnostics ====\""
-      print "  grep -n -E -C 6 \"internal compiler error|Segmentation fault|conftest.c:|fatal error:\" avr32/libgcc/config.log | head -n 160 || true"
+      print "  echo \"==== avr32/libgcc exception probe ====\""
+      print "  sed -n '/setjmp\\/longjmp exceptions/,/result:/p' avr32/libgcc/config.log | head -n 80 || true"
+      print "  echo \"==== avr32/libgcc compiler crashes ====\""
+      print "  grep -n -E -C 4 \"internal compiler error|Segmentation fault\" avr32/libgcc/config.log | head -n 80 || true"
       print "  exit ${bootstrap_status}"
       print "fi"
       in_bootstrap = 0
