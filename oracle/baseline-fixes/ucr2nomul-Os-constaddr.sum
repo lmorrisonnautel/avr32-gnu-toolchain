@@ -1,0 +1,3 @@
+load_abs ld.w
+load_abs mov
+load_abs retal

@@ -1,0 +1,11 @@
+copy_odd add
+copy_odd ld.ub
+copy_odd mcall
+copy_odd mov
+copy_odd popm
+copy_odd pushm
+copy_odd sub
+read_odd ld.ub
+read_odd lsl
+read_odd or
+read_odd retal

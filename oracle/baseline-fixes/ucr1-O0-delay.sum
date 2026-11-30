@@ -1,0 +1,6 @@
+delay_some brne
+delay_some ldm
+delay_some mov
+delay_some nop
+delay_some pushm
+delay_some sub

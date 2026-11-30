@@ -1,0 +1,8 @@
+addd add
+addd mcall
+addd popm
+addd pushm
+addf add
+addf mcall
+addf popm
+addf pushm

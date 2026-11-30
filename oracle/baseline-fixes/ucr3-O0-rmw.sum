@@ -1,0 +1,4 @@
+set_bit ldm
+set_bit mems
+set_bit mov
+set_bit pushm

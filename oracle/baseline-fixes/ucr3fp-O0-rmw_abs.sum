@@ -1,0 +1,4 @@
+set_abs ldm
+set_abs mems
+set_abs mov
+set_abs pushm

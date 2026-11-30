@@ -1,0 +1,13 @@
+reorg_mix add
+reorg_mix brle
+reorg_mix cp.w
+reorg_mix cpc
+reorg_mix ld.d
+reorg_mix ld.w
+reorg_mix ldm
+reorg_mix mov
+reorg_mix pushm
+reorg_mix rjmp
+reorg_mix st.d
+reorg_mix st.w
+reorg_mix sub

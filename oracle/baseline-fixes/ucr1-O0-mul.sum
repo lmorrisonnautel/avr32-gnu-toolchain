@@ -1,0 +1,7 @@
+mul_ints ld.w
+mul_ints ldm
+mul_ints mov
+mul_ints mul
+mul_ints pushm
+mul_ints st.w
+mul_ints sub
