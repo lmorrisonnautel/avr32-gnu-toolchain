@@ -2,6 +2,8 @@
 
 Docker image that rebuilds the final Atmel/Microchip bare-metal AVR32 toolchain for UC3 parts. The image is aimed at CI jobs: `avr32-gcc` is on `PATH`, and the compiler is checked by compiling a small UC3 program before the image is published.
 
+This work is undertaken on a best-effort basis. There is no warranty of suitability for any purpose.
+
 The published toolchain is **3.4.3.820** (August 2015). Its compiler versions are unchanged from the 3.4.2 source drop:
 
 | Piece | Version |
@@ -62,7 +64,7 @@ Published tags are the names in [`image-tags`](image-tags) for the commit that w
 
 Git tag `v3.4.3.820` is the source snapshot for that image. Pushing `main`, pushing a `v*` tag, or running the workflow by hand publishes whatever [`image-tags`](image-tags) lists on that commit. A later port lists its own tags and leaves `3.4.3.820` off the list, so it does not replace the official image. Re-run the workflow on git tag `v3.4.3.820` to publish the official image again.
 
-The first push creates a private GHCR package even though this repository is public. After that run, open the package settings and set the visibility to public, or other CI jobs cannot pull it.
+The package is public: `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain`. A newly created GHCR package starts private, so a later package needs its visibility set to public before other CI jobs can pull it.
 
 ## Sources
 
