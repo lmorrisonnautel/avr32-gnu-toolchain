@@ -145,7 +145,7 @@
 +
 +; NB! Keep this in sync with enum architecture_type in avr32.h
 +(define_attr "pipeline" "ap,ucr1,ucr2,ucr2nomul,ucr3,ucr3fp"
-+  (const (symbol_ref "avr32_arch->arch_type")))
++  (const (symbol_ref "(enum attr_pipeline) avr32_arch->arch_type")))
 +
 +; Insn length in bytes
 +(define_attr "length" ""
@@ -1269,7 +1269,7 @@
 +   (set_attr "cc" "none")])
 +
 +(define_insn "stm"
-+  [(unspec [(match_operand 0 "register_operand" "r")
++  [(unspec [(match_operand:SI 0 "register_operand" "r")
 +            (match_operand 1 "const_int_operand" "")
 +            (match_operand 2 "const_int_operand" "")]
 +	   UNSPEC_STM)]
@@ -4477,7 +4477,7 @@
 +  }
 +  emit_jump_insn (gen_rtx_UNSPEC_VOLATILE (VOIDmode,
 +	gen_rtvec (1,
-+		gen_rtx_RETURN (VOIDmode)),
++		ret_rtx),
 +	VUNSPEC_EPILOGUE));
 +  DONE;
 +  "
@@ -5040,7 +5040,7 @@
 +;;=================================================================
 +(define_peephole
 +  [(set (match_operand:SI 0 "register_operand"        "")
-+	(match_operand 1 "avr32_const_pool_ref_operand"  ""))
++	(match_operand:SI 1 "avr32_const_pool_ref_operand"  ""))
 +   (parallel [(call (mem:SI (match_dup 0))
 +                    (match_operand 2 "" ""))
 +              (clobber (reg:SI LR_REGNUM))])]
@@ -5053,7 +5053,7 @@
 +
 +(define_peephole
 +  [(set (match_operand:SI 2 "register_operand"        "")
-+	(match_operand 1 "avr32_const_pool_ref_operand"  ""))
++	(match_operand:SI 1 "avr32_const_pool_ref_operand"  ""))
 +   (parallel [(set (match_operand 0 "register_operand" "")
 +                   (call (mem:SI (match_dup 2))
 +                         (match_operand 3 "" "")))
@@ -5068,7 +5068,7 @@
 +
 +(define_peephole2
 +  [(set (match_operand:SI 0 "register_operand"    "")
-+	(match_operand 1 "avr32_const_pool_ref_operand"  ""))
++	(match_operand:SI 1 "avr32_const_pool_ref_operand"  ""))
 +   (parallel [(call (mem:SI (match_dup 0))
 +                    (match_operand 2 "" ""))
 +              (clobber (reg:SI LR_REGNUM))])]
@@ -5081,7 +5081,7 @@
 +
 +(define_peephole2
 +  [(set (match_operand:SI 0 "register_operand"        "")
-+	(match_operand 1 "avr32_const_pool_ref_operand"  ""))
++	(match_operand:SI 1 "avr32_const_pool_ref_operand"  ""))
 +   (parallel [(set (match_operand 2 "register_operand" "")
 +                   (call (mem:SI (match_dup 0))
 +                         (match_operand 3 "" "")))
@@ -5598,7 +5598,7 @@
 +                         || (XINT(op, 1) == UNSPEC_COND_PL)"))))
 +
 +;; True for avr32 comparison operand
-+(define_predicate "avr32_comparison_operand"
++(define_special_predicate "avr32_comparison_operand"
 +  (ior (and (match_code "eq, ne, gt, ge, lt, le, gtu, geu, ltu, leu")
 +            (match_test "(CC0_P (XEXP(op,0)) && rtx_equal_p (XEXP(op,1), const0_rtx))"))
 +       (and (match_code "unspec")
