@@ -4,7 +4,7 @@
     (VUNSPEC_NOP3		       35)
 +   (VUNSPEC_BUILTIN_LONGJMP       36)
     ])
-@@ -9000,9 +9000,39 @@
+@@ -9000,9 +9000,49 @@
    [(set_attr "length" "2,4,8")
     (set_attr "type" "call,call,call")
     (set_attr "cc" "none,none,clobber")])
@@ -18,10 +18,20 @@
 +  "
 +{
 +  rtx buf = operands[0];
++  rtx fp, stack;
 +  if (REG_P (buf)
 +      && REGNO (buf) < FIRST_PSEUDO_REGISTER
 +      && (REGNO (buf) == 7 || REGNO (buf) == 8))
 +    buf = copy_to_mode_reg (Pmode, buf);
++  /* Match the generic expansion's frame and stack restores so dwarf
++     can still name the frame base.  The jump itself stays one insn.  */
++  fp = gen_rtx_MEM (Pmode, buf);
++  stack = gen_rtx_MEM (Pmode, plus_constant (buf,
++                                            2 * GET_MODE_SIZE (Pmode)));
++  emit_move_insn (hard_frame_pointer_rtx, fp);
++  emit_stack_restore (SAVE_NONLOCAL, stack, NULL_RTX);
++  emit_use (hard_frame_pointer_rtx);
++  emit_use (stack_pointer_rtx);
 +  emit_jump_insn (gen_builtin_longjmp_insn (buf));
 +  emit_barrier ();
 +  DONE;
