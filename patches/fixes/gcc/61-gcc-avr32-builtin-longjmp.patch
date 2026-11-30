@@ -4,7 +4,7 @@
     (VUNSPEC_NOP3		       35)
 +   (VUNSPEC_BUILTIN_LONGJMP       36)
     ])
-@@ -9000,9 +9000,41 @@
+@@ -9000,9 +9000,39 @@
    [(set_attr "length" "2,4,8")
     (set_attr "type" "call,call,call")
     (set_attr "cc" "none,none,clobber")])
@@ -31,9 +31,7 @@
 +  [(set (pc)
 +	(unspec_volatile [(match_operand:SI 0 "register_operand" "r")]
 +			 VUNSPEC_BUILTIN_LONGJMP))
-+   (clobber (reg:SI 8))
-+   (clobber (reg:SI 7))
-+   (clobber (reg:SI 13))]
++   (clobber (reg:SI 8))]
 +  "!REG_P (operands[0]) || REGNO (operands[0]) >= FIRST_PSEUDO_REGISTER || (REGNO (operands[0]) != 7 && REGNO (operands[0]) != 8)"
 +  "ld.w\tr8, %0[0x4]\;ld.w\tr7, %0[0x0]\;ld.w\tsp, %0[0x8]\;mov\tpc, r8"
 +  [(set_attr "length" "16")
