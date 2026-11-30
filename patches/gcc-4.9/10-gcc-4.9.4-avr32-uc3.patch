@@ -113,7 +113,7 @@
  	extra_parts="$extra_parts crtbeginS.o crtendS.o crti.o crtn.o crtlibid.o"
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
-@@ -0,0 +1,5221 @@
+@@ -0,0 +1,5223 @@
 +;;   AVR32 machine description file.
 +;;   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +;;
@@ -874,6 +874,8 @@
 +        return "stm\t%p0, %1";
 +    case 5:
 +        return "ld.d\t%U0, pc[%1 - .]\;ld.d\t%B0, pc[%1 - . + 8]";
++    default:
++        abort ();
 +    }
 +  }
 +
@@ -5827,11 +5829,11 @@
 +
 +(define_predicate "avr32_rmw_address_operand"
 +  (ior (and (match_code "symbol_ref") 
-+            (match_test "({rtx symbol = avr32_find_symbol(op); \
-+                               symbol && (GET_CODE (symbol) == SYMBOL_REF) && SYMBOL_REF_RMW_ADDR(symbol);})"))
++            (match_test "avr32_find_symbol (op) && GET_CODE (avr32_find_symbol (op)) == SYMBOL_REF && SYMBOL_REF_RMW_ADDR (avr32_find_symbol (op))"))
 +       (and (match_operand 0 "immediate_operand")
 +            (match_test "CONST_OK_FOR_CONSTRAINT_P(INTVAL(op), 'K', \"Ks17\")")))
 +  {
++     (void) op;
 +     return TARGET_RMW && !flag_pic;
 +  }
 +)
@@ -7006,15 +7008,15 @@
 +
 +/* Try to align string to a word. */
 +#define DATA_ALIGNMENT(TYPE, ALIGN)                                     \
-+  ({(TREE_CODE (TYPE) == ARRAY_TYPE                                     \
++  (((TREE_CODE (TYPE) == ARRAY_TYPE                                     \
 +     && TYPE_MODE (TREE_TYPE (TYPE)) == QImode                          \
-+     && (ALIGN) < BITS_PER_WORD ? BITS_PER_WORD : (ALIGN));})
++     && (ALIGN) < BITS_PER_WORD) ? BITS_PER_WORD : (ALIGN)))
 +
 +/* Try to align local store strings to a word. */
 +#define LOCAL_ALIGNMENT(TYPE, ALIGN)                                    \
-+  ({(TREE_CODE (TYPE) == ARRAY_TYPE                                     \
++  (((TREE_CODE (TYPE) == ARRAY_TYPE                                     \
 +     && TYPE_MODE (TREE_TYPE (TYPE)) == QImode                          \
-+     && (ALIGN) < BITS_PER_WORD ? BITS_PER_WORD : (ALIGN));})
++     && (ALIGN) < BITS_PER_WORD) ? BITS_PER_WORD : (ALIGN)))
 +
 +/*
 +Define this macro to be the value 1 if instructions will fail to work
@@ -7860,7 +7862,7 @@
 +of FRAMEADDR - that is, the stack frame address is also the
 +address of the stack word that points to the previous frame.
 +*/
-+#define DYNAMIC_CHAIN_ADDRESS(FRAMEADDR) plus_constant ((FRAMEADDR), 4)
++#define DYNAMIC_CHAIN_ADDRESS(FRAMEADDR) plus_constant (Pmode, (FRAMEADDR), 4)
 +
 +
 +/*
@@ -12577,7 +12579,7 @@
 +	  reg = gen_rtx_REG (SImode, INTERNAL_REGNUM (i));
 +	  tmp = gen_rtx_SET (VOIDmode,
 +			     gen_rtx_MEM (SImode,
-+					  plus_constant (stack_pointer_rtx,
++					  plus_constant (Pmode, stack_pointer_rtx,
 +							 4 * index)), reg);
 +	  RTX_FRAME_RELATED_P (tmp) = 1;
 +	  XVECEXP (dwarf, 0, 1 + index++) = tmp;
@@ -12611,7 +12613,7 @@
 +    {
 +      XVECEXP (result, 0, 0)
 +	= gen_rtx_SET (GET_MODE (from), from,
-+		       plus_constant (from, count * 4));
++		       plus_constant (Pmode, from, count * 4));
 +      i = 1;
 +      count++;
 +    }
@@ -12620,7 +12622,7 @@
 +  for (j = 0; i < count; i++, j++)
 +    {
 +      rtx unspec;
-+      rtx mem = gen_rtx_MEM (SImode, plus_constant (from, j * 4));
++      rtx mem = gen_rtx_MEM (SImode, plus_constant (Pmode, from, j * 4));
 +      MEM_IN_STRUCT_P (mem) = in_struct_p;
 +      MEM_SCALAR_P (mem) = scalar_p;
 +      unspec = gen_rtx_UNSPEC (VOIDmode, gen_rtvec (1, mem), UNSPEC_LDM);
@@ -12642,7 +12644,7 @@
 +
 +  for (j = 0; i < count; i++, j++)
 +    {
-+      rtx mem = gen_rtx_MEM (SImode, plus_constant (to, j * 4));
++      rtx mem = gen_rtx_MEM (SImode, plus_constant (Pmode, to, j * 4));
 +      MEM_IN_STRUCT_P (mem) = in_struct_p;
 +      MEM_SCALAR_P (mem) = scalar_p;
 +      XVECEXP (result, 0, i)
@@ -12970,7 +12972,7 @@
 +      else
 +	if (avr32_const_ok_for_constraint_p (get_frame_size (), 'K', "Ks16"))
 +	{
-+	  addr = plus_constant (stack_pointer_rtx, get_frame_size ());
++	  addr = plus_constant (Pmode, stack_pointer_rtx, get_frame_size ());
 +	}
 +      else
 +	{
@@ -13492,7 +13494,7 @@
 +  size not a multiple of 4. */
 +enum direction
 +avr32_function_arg_padding (enum machine_mode mode ATTRIBUTE_UNUSED,
-+			    tree type)
++			    const_tree type)
 +{
 +  /* Pad upward for all aggregates except byte and halfword sized aggregates
 +     which can be passed in registers. */
@@ -13724,7 +13726,7 @@
 +	    }
 +
 +	  if (GET_CODE (offset) == CONST_INT)
-+	    return plus_constant (base, INTVAL (offset));
++	    return plus_constant (Pmode, base, INTVAL (offset));
 +	}
 +
 +      return gen_rtx_PLUS (Pmode, base, offset);
@@ -13838,11 +13840,11 @@
 +{
 +  /* Store the address to the static chain. */
 +  emit_move_insn (gen_rtx_MEM
-+		  (SImode, plus_constant (addr, TRAMPOLINE_SIZE - 4)),
++		  (SImode, plus_constant (Pmode, addr, TRAMPOLINE_SIZE - 4)),
 +		  static_chain);
 +
 +  /* Store the address to the function. */
-+  emit_move_insn (gen_rtx_MEM (SImode, plus_constant (addr, TRAMPOLINE_SIZE)),
++  emit_move_insn (gen_rtx_MEM (SImode, plus_constant (Pmode, addr, TRAMPOLINE_SIZE)),
 +		  fnaddr);
 +
 +  emit_insn (gen_cache (gen_rtx_REG (SImode, 13),
@@ -16895,7 +16897,7 @@
 +	       a minipool. */
 +	    && !IS_FORCE_MINIPOOL (this_fix->value))
 +	  {
-+	    rtx addr = plus_constant (gen_rtx_LABEL_REF (VOIDmode,
++	    rtx addr = plus_constant (Pmode, gen_rtx_LABEL_REF (VOIDmode,
 +							 minipool_vector_label),
 +				      this_fix->minipool->offset);
 +	    *this_fix->loc = gen_rtx_MEM (this_fix->mode, addr);
@@ -18047,7 +18049,7 @@
 +#ifdef ARGS_SIZE_RTX
 +/* expr.h defines ARGS_SIZE_RTX and `enum direction'.  */
 +extern enum direction avr32_function_arg_padding (enum machine_mode mode,
-+						  tree type);
++						  const_tree type);
 +#endif /* ARGS_SIZE_RTX */
 +extern rtx avr32_function_value (tree valtype, tree func, bool outgoing);
 +extern rtx avr32_libcall_value (enum machine_mode mode);
