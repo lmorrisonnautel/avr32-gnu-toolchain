@@ -3,11 +3,16 @@ name: Docker image
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
+
+concurrency:
+  group: image-${{ github.sha }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -15,6 +20,33 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+
+      - id: tags
+        name: Read image tags
+        run: |
+          image="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          out=""
+          while IFS= read -r tag || [ -n "${tag}" ]; do
+            case "${tag}" in
+              ""|\#*) continue ;;
+            esac
+            case "${tag}" in
+              *[!A-Za-z0-9_.-]*)
+                echo "invalid image tag: ${tag}" >&2
+                exit 1
+                ;;
+            esac
+            out="${out}${image}:${tag}"$'\n'
+          done < image-tags
+          if [ -z "${out}" ]; then
+            echo "image-tags is empty" >&2
+            exit 1
+          fi
+          {
+            echo "list<<EOF"
+            printf '%s' "${out}"
+            echo "EOF"
+          } >> "${GITHUB_OUTPUT}"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -29,9 +61,6 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: |
-            ghcr.io/${{ github.repository }}:3.4.3
-            ghcr.io/${{ github.repository }}:3.4.3.820
-            ghcr.io/${{ github.repository }}:latest
+          tags: ${{ steps.tags.outputs.list }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

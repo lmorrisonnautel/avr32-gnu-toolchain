@@ -32,11 +32,13 @@ The image is built in three stages.
 
 ## Use in CI
 
+Pick the image tag for the toolchain that job should use. `3.4.3.820` is the final Atmel release and does not move.
+
 ```yaml
 jobs:
   firmware:
     runs-on: ubuntu-latest
-    container: ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3
+    container: ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3.820
     steps:
       - uses: actions/checkout@v4
       - run: avr32-gcc -mpart=uc3a0512 -O2 -o firmware.elf main.c
@@ -45,15 +47,20 @@ jobs:
 Locally:
 
 ```bash
-docker build -t avr32-gnu-toolchain:3.4.3 .
-docker run --rm avr32-gnu-toolchain:3.4.3
+docker build -t avr32-gnu-toolchain:3.4.3.820 .
+docker run --rm avr32-gnu-toolchain:3.4.3.820
 ```
 
-GitHub Actions (`.github/workflows/image.yml`) builds `linux/amd64` and pushes:
+Published tags are the names in [`image-tags`](image-tags) for the commit that was built:
 
-- `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3`
-- `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3.820`
-- `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:latest`
+| Tag | Meaning |
+| --- | --- |
+| `3.4.3.820` | Immutable recreation of the final Atmel release. Never reuse this name for another compiler. |
+| `3.4.3` | Same official recreation. |
+| `official` | Alias of that recreation, including after a newer port exists. |
+| `latest` | Default CI image. This is the one alias that may move to a newer port. |
+
+Git tag `v3.4.3.820` is the source snapshot for that image. Pushing `main`, pushing a `v*` tag, or running the workflow by hand publishes whatever [`image-tags`](image-tags) lists on that commit. A later port lists its own tags and leaves `3.4.3.820` off the list, so it does not replace the official image. Re-run the workflow on git tag `v3.4.3.820` to publish the official image again.
 
 The first push creates a private GHCR package even though this repository is public. After that run, open the package settings and set the visibility to public, or other CI jobs cannot pull it.
 
@@ -71,3 +78,9 @@ Microchip did not publish a separate 3.4.3 compiler patch tarball. The 3.4.3.820
 ## Later compiler ports
 
 A newer AVR32 GCC, with C++11 or C++14 language support and a matching library, means moving this patch series onto a later GCC. That work is not started here. The Jessie builder and the Bookworm runtime stay useful for that port: the runtime image does not have to stay on Debian 8 once the host tools can be built on a newer compiler.
+
+Keep this recipe available when that work starts:
+
+1. Leave git tag `v3.4.3.820` on the last commit that builds the Atmel 3.4.3.820 compiler.
+2. On the forward-port commit, change [`image-tags`](image-tags) to new names, such as `gcc-14`, and do not list `3.4.3.820` or `official`.
+3. Tag that port (`v<name>`) when it is worth selecting from CI. Jobs then choose `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3.820` or the new tag.

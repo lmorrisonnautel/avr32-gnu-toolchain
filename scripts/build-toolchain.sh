@@ -85,9 +85,9 @@ make_static() {
     # attempt as well; a static-link error falls back to libgcc/libstdc++ only.
     local ldflags="$1"
     shift
-    if ! make -j"${NPROC}" LDFLAGS="${ldflags}" "$@"; then
+    if ! make -j"${NPROC}" MAKEINFO=true LDFLAGS="${ldflags}" "$@"; then
         echo "Link with LDFLAGS=${ldflags} failed; retrying with -static-libgcc -static-libstdc++."
-        make -j"${NPROC}" LDFLAGS="-static-libgcc -static-libstdc++" "$@"
+        make -j"${NPROC}" MAKEINFO=true LDFLAGS="-static-libgcc -static-libstdc++" "$@"
     fi
 }
 
@@ -167,11 +167,11 @@ CFLAGS="-Os -g0" "${WORK}/binutils-2.23.1/configure" \
     --disable-werror \
     --with-pkgversion="${PKGVERSION}" \
     --with-bugurl="${BUGURL}"
-make all-bfd TARGET-bfd=headers
+make all-bfd TARGET-bfd=headers MAKEINFO=true
 rm -f bfd/Makefile
-make configure-host
+make configure-host MAKEINFO=true
 make_static -all-static
-make install
+make install MAKEINFO=true
 popd
 rm -rf build-binutils binutils-2.23.1
 hash -r
@@ -212,8 +212,8 @@ CFLAGS="-Os -g0" "${WORK}/gcc-4.4.7/configure" \
     --with-pkgversion="${PKGVERSION}" \
     --with-bugurl="${BUGURL}" \
     "${gmp_flags[@]}"
-make -j"${NPROC}"
-make install
+make -j"${NPROC}" MAKEINFO=true
+make install MAKEINFO=true
 popd
 rm -rf build-gcc-bootstrap
 hash -r
@@ -247,8 +247,8 @@ pushd build-newlib
     --enable-newlib-io-pos-args \
     --enable-newlib-reent-small \
     --enable-target-optspace
-make -j"${NPROC}"
-make install
+make -j"${NPROC}" MAKEINFO=true
+make install MAKEINFO=true
 popd
 rm -rf build-newlib newlib-1.16.0
 
@@ -271,7 +271,7 @@ CFLAGS="-Os -g0" "${WORK}/gcc-4.4.7/configure" \
     --with-bugurl="${BUGURL}" \
     "${gmp_flags[@]}"
 make_static -static
-make install
+make install MAKEINFO=true
 popd
 rm -rf build-gcc gcc-4.4.7
 

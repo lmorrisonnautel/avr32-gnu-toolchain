@@ -1,0 +1,12 @@
+# Docker tags published from this commit.
+# One tag per line. Blank lines and # comments are ignored.
+#
+# 3.4.3.820 is the immutable recreation of the final Atmel AVR32 release.
+# Leave that name off any commit that builds a different compiler.
+# A later port gets its own names here (for example gcc-14) and its own git tag.
+# `official` stays an alias of the Atmel recreation. `latest` is the default
+# CI image and can move to a newer port when that port is ready.
+3.4.3.820
+3.4.3
+official
+latest
