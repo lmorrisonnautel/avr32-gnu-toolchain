@@ -9669,7 +9669,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,8333 @@
+@@ -0,0 +1,8334 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -15315,6 +15315,7 @@
 +
 +  if (GET_CODE (insn) == JUMP_INSN
 +      && JUMP_LABEL (insn) != NULL
++      && LABEL_P (JUMP_LABEL (insn))
 +      && ((table = next_real_insn (JUMP_LABEL (insn)))
 +	  == next_real_insn (insn))
 +      && table != NULL

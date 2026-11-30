@@ -57,8 +57,8 @@ awk '
       print "bootstrap_status=$?"
       print "set -e"
       print "if [[ ${bootstrap_status} -ne 0 ]]; then"
-      print "  echo \"==== avr32/libgcc/config.log ====\""
-      print "  tail -n 250 avr32/libgcc/config.log || true"
+      print "  echo \"==== avr32/libgcc compiler diagnostics ====\""
+      print "  grep -n -E -C 6 \"internal compiler error|Segmentation fault|conftest.c:|fatal error:\" avr32/libgcc/config.log | head -n 160 || true"
       print "  exit ${bootstrap_status}"
       print "fi"
       in_bootstrap = 0
