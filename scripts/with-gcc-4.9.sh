@@ -50,7 +50,7 @@ awk '
       next
     }
     if (orig == "    \"${gmp_flags[@]}\"") {
-      print orig
+      print orig " \\"
       print "    --enable-sjlj-exceptions"
       next
     }
