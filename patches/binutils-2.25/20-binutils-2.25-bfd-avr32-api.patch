@@ -1,0 +1,84 @@
+# Follow Binutils 2.25 bfd layout.
+# Input BFDs are chained through bfd->link.next, and core-note
+# fields live under elf_tdata(abfd)->core.
+--- a/bfd/elf32-avr32.c
++++ b/bfd/elf32-avr32.c
+@@ -1156,7 +1156,7 @@
+ 	return FALSE;
+ 
+       /* Set up .got offsets for local syms.  */
+-      for (ibfd = info->input_bfds; ibfd != NULL; ibfd = ibfd->link_next)
++      for (ibfd = info->input_bfds; ibfd != NULL; ibfd = ibfd->link.next)
+ 	{
+ 	  struct got_entry **local_got;
+ 	  struct got_entry **end_local_got;
+@@ -2045,7 +2045,7 @@
+   asection *sec;
+ 
+   /* Divide all relaxable sections into fragments */
+-  for (abfd = info->input_bfds; abfd; abfd = abfd->link_next)
++  for (abfd = info->input_bfds; abfd; abfd = abfd->link.next)
+     {
+       if (!(elf_elfheader(abfd)->e_flags & EF_AVR32_LINKRELAX))
+ 	{
+@@ -2114,7 +2114,7 @@
+   elf_link_hash_traverse(elf_hash_table(info), global_sym_set_frag, info);
+ 
+   /* Do the same for local symbols. */
+-  for (abfd = info->input_bfds; abfd; abfd = abfd->link_next)
++  for (abfd = info->input_bfds; abfd; abfd = abfd->link.next)
+     {
+       Elf_Internal_Sym *isymbuf, *isym;
+       struct fragment **local_sym_frag;
+@@ -2159,7 +2159,7 @@
+     }
+ 
+   /* And again for relocs with addends and constant pool references */
+-  for (abfd = info->input_bfds; abfd; abfd = abfd->link_next)
++  for (abfd = info->input_bfds; abfd; abfd = abfd->link.next)
+     for (sec = abfd->sections; sec; sec = sec->next)
+       {
+ 	Elf_Internal_Rela *relocs;
+@@ -2642,7 +2642,7 @@
+   htab = avr32_elf_hash_table(info);
+   elf_link_hash_traverse(&htab->root, adjust_global_symbol, info);
+ 
+-  for (abfd = info->input_bfds; abfd; abfd = abfd->link_next)
++  for (abfd = info->input_bfds; abfd; abfd = abfd->link.next)
+     {
+       Elf_Internal_Sym *isymbuf;
+       struct fragment **local_sym_frag, *frag;
+@@ -3828,10 +3828,10 @@
+     return FALSE;
+ 
+   /* pr_cursig */
+-  elf_tdata(abfd)->core_signal = bfd_get_16(abfd, note->descdata + 12);
++  elf_tdata(abfd)->core->signal = bfd_get_16(abfd, note->descdata + 12);
+ 
+   /* pr_pid */
+-  elf_tdata(abfd)->core_pid = bfd_get_32(abfd, note->descdata + 24);
++  elf_tdata(abfd)->core->pid = bfd_get_32(abfd, note->descdata + 24);
+ 
+   /* Make a ".reg/999" section for pr_reg. The size is for 16
+      general-purpose registers, SR and r12_orig (18 * 4 = 72).  */
+@@ -3846,9 +3846,9 @@
+   if (note->descsz != 128)
+     return FALSE;
+ 
+-  elf_tdata(abfd)->core_program
++  elf_tdata(abfd)->core->program
+     = _bfd_elfcore_strndup(abfd, note->descdata + 32, 16);
+-  elf_tdata(abfd)->core_command
++  elf_tdata(abfd)->core->command
+     = _bfd_elfcore_strndup(abfd, note->descdata + 48, 80);
+ 
+   /* Note that for some reason, a spurious space is tacked
+@@ -3856,7 +3856,7 @@
+      implementations, so strip it off if it exists.  */
+ 
+   {
+-    char *command = elf_tdata (abfd)->core_command;
++    char *command = elf_tdata (abfd)->core->command;
+     int n = strlen (command);
+ 
+     if (0 < n && command[n - 1] == ' ')
