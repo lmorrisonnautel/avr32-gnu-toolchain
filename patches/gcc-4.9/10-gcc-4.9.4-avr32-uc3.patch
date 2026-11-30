@@ -6463,7 +6463,7 @@
 +  "frsqrta.s %1, %0")
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.h
-@@ -0,0 +1,3205 @@
+@@ -0,0 +1,3204 @@
 +/*
 +   Definitions of target machine for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -6827,7 +6827,6 @@
 +used only when compiling libgcc2.c.  Typically the value will be set
 +based on preprocessor defines.
 +*/
-+#define LIBGCC2_WORDS_BIG_ENDIAN WORDS_BIG_ENDIAN
 +
 +/*
 +Define this macro to have the value 1 if DFmode, XFmode or
@@ -9671,7 +9670,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,8321 @@
+@@ -0,0 +1,8312 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -10128,12 +10127,6 @@
 +#undef TARGET_DEFAULT_SHORT_ENUMS
 +#define TARGET_DEFAULT_SHORT_ENUMS hook_bool_void_false
 +
-+#undef TARGET_PROMOTE_FUNCTION_ARGS
-+#define TARGET_PROMOTE_FUNCTION_ARGS hook_bool_tree_true
-+
-+#undef TARGET_PROMOTE_FUNCTION_RETURN
-+#define TARGET_PROMOTE_FUNCTION_RETURN hook_bool_tree_true
-+
 +#undef TARGET_PROMOTE_PROTOTYPES
 +#define TARGET_PROMOTE_PROTOTYPES hook_bool_tree_true
 +
@@ -10202,9 +10195,6 @@
 + * This option should be used while printing target-help to list all the 
 + * supported devices.
 + */
-+#undef TARGET_HELP
-+#define TARGET_HELP avr32_target_help
-+
 +void avr32_target_help ()
 +{
 +  if (avr32_list_supported_parts)
@@ -13534,7 +13524,7 @@
 +    {
 +      enum machine_mode mode = TYPE_MODE (type);
 +      int unsignedp = 0;
-+      PROMOTE_FUNCTION_MODE (mode, unsignedp, type);
++      mode = avr32_promote_function_mode (type, mode, &unsignedp, func, 1);
 +      return gen_rtx_REG (mode, RET_REGISTER);
 +    }
 +  else if (int_size_in_bytes (type) <= 8)
