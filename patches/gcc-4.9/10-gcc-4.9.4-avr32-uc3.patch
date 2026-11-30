@@ -5398,15 +5398,15 @@
 +Use assembler pseudo-instructions lda.w and call for handling direct addresses. (Enabled by default)
 +
 +mpart=
-+Target Report RejectNegative Joined Var(avr32_part_name)
++Target Report RejectNegative Joined Var(avr32_part_name) Init("none")
 +Specify the AVR32 part name
 +
 +mcpu=
-+Target Report RejectNegative Joined Undocumented Var(avr32_part_name)
++Target Report RejectNegative Joined Undocumented Var(avr32_part_name) Init("none")
 +Specify the AVR32 part name (deprecated)
 +
 +march=
-+Target Report RejectNegative Joined Var(avr32_arch_name)
++Target Report RejectNegative Joined Var(avr32_arch_name) Init("none")
 +Specify the AVR32 architecture name
 +
 +mfast-float
@@ -9710,6 +9710,7 @@
 +#include "expr.h"
 +#include "optabs.h"
 +#include "toplev.h"
++#include "diagnostic-core.h"
 +#include "recog.h"
 +#include "ggc.h"
 +#include "except.h"
@@ -9842,7 +9843,7 @@
 +  {"mxt768e",         PART_TYPE_AVR32_MXT768E,         ARCH_TYPE_AVR32_UCR3,      "__AVR32_MXT768E__"},
 +  {"mxt1664s",        PART_TYPE_AVR32_MXT1664S,        ARCH_TYPE_AVR32_UCR3,      "__AVR32_MXT1664S__"},
 +  {"mxt1664eng",      PART_TYPE_AVR32_MXT1664ENG,      ARCH_TYPE_AVR32_UCR3,      "__AVR32_MXT1664ENG__"},
-+  {NULL, 0, 0, NULL}
++  {NULL, PART_TYPE_AVR32_NONE, ARCH_TYPE_AVR32_NONE, NULL}
 +};
 +
 +/* List of all known AVR32 architectures  */
@@ -9874,12 +9875,11 @@
 +   (FLAG_AVR32_HAS_DSP | FLAG_AVR32_HAS_RMW | FLAG_AVR32_HAS_FPU
 +    | FLAG_AVR32_HAS_V2_INSNS),
 +   "__AVR32_UC__=3"},
-+  {NULL, 0, 0, 0, NULL}
++  {NULL, ARCH_TYPE_AVR32_NONE, UARCH_TYPE_NONE, 0, NULL}
 +};
 +
-+/* Default arch name */
-+const char *avr32_arch_name = "none";
-+const char *avr32_part_name = "none";
++/* avr32_arch_name and avr32_part_name are the -march and -mpart
++   options. Their default is "none". */
 +
 +const struct part_type_s *avr32_part;
 +const struct arch_type_s *avr32_arch;
@@ -10210,7 +10210,7 @@
 +}
 +
 +enum reg_class
-+avr32_secondary_reload (bool in_p, rtx x, enum reg_class class,
++avr32_secondary_reload (bool in_p, rtx x, enum reg_class rclass ATTRIBUTE_UNUSED,
 +                        enum machine_mode mode, secondary_reload_info *sri)
 +{
 +
@@ -16240,32 +16240,32 @@
 +
 +  if (GET_CODE (x) == SUBREG)
 +    {
-+      rtx new = avr32_replace_reg (SUBREG_REG (x), from, to);
++      rtx replaced = avr32_replace_reg (SUBREG_REG (x), from, to);
 +
-+      if (GET_CODE (new) == CONST_INT)
++      if (GET_CODE (replaced) == CONST_INT)
 +	{
-+	  x = simplify_subreg (GET_MODE (x), new,
++	  x = simplify_subreg (GET_MODE (x), replaced,
 +			       GET_MODE (SUBREG_REG (x)),
 +			       SUBREG_BYTE (x));
 +	  gcc_assert (x);
 +	}
 +      else
-+	SUBREG_REG (x) = new;
++	SUBREG_REG (x) = replaced;
 +
 +      return x;
 +    }
 +  else if (GET_CODE (x) == ZERO_EXTEND)
 +    {
-+      rtx new = avr32_replace_reg (XEXP (x, 0), from, to);
++      rtx replaced = avr32_replace_reg (XEXP (x, 0), from, to);
 +
-+      if (GET_CODE (new) == CONST_INT)
++      if (GET_CODE (replaced) == CONST_INT)
 +	{
 +	  x = simplify_unary_operation (ZERO_EXTEND, GET_MODE (x),
-+					new, GET_MODE (XEXP (x, 0)));
++					replaced, GET_MODE (XEXP (x, 0)));
 +	  gcc_assert (x);
 +	}
 +      else
-+	XEXP (x, 0) = new;
++	XEXP (x, 0) = replaced;
 +
 +      return x;
 +    }
