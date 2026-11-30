@@ -49,6 +49,21 @@ awk '
       skip_gcc_autoconf = 1
       next
     }
+    if (orig == "stage \"Bootstrap GCC (C, no headers)\"")
+      in_bootstrap = 1
+    if (in_bootstrap && orig == "make -j\"${NPROC}\" MAKEINFO=true") {
+      print "set +e"
+      print "make -j\"${NPROC}\" MAKEINFO=true"
+      print "bootstrap_status=$?"
+      print "set -e"
+      print "if [[ ${bootstrap_status} -ne 0 ]]; then"
+      print "  echo \"==== avr32/libgcc/config.log ====\""
+      print "  tail -n 250 avr32/libgcc/config.log || true"
+      print "  exit ${bootstrap_status}"
+      print "fi"
+      in_bootstrap = 0
+      next
+    }
     gsub(/binutils-2\.23\.1/, "binutils-2.25.1")
     gsub(/Binutils 2\.23\.1/, "Binutils 2.25.1")
     gsub(/gcc-4\.4\.7/, "gcc-4.9.4")
