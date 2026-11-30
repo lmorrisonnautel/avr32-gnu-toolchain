@@ -9669,7 +9669,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,8312 @@
+@@ -0,0 +1,8314 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -9711,6 +9711,9 @@
 +#include "optabs.h"
 +#include "toplev.h"
 +#include "diagnostic-core.h"
++#include "dumpfile.h"
++#include "varasm.h"
++#include "stor-layout.h"
 +#include "recog.h"
 +#include "ggc.h"
 +#include "except.h"
@@ -9749,7 +9752,7 @@
 +static tree avr32_handle_fndecl_attribute (tree * node, tree name, tree args,
 +					   int flags, bool * no_add_attrs);
 +static void avr32_reorg (void);
-+bool avr32_return_in_msb (tree type);
++bool avr32_return_in_msb (const_tree type);
 +bool avr32_vector_mode_supported (enum machine_mode mode);
 +static void avr32_init_libfuncs (void);
 +static void avr32_file_end (void);
@@ -9919,6 +9922,7 @@
 +                                                      enum machine_mode, int *,
 +                                                      const_tree, int);
 +static void avr32_trampoline_init (rtx, tree, rtx);
++static int avr32_comp_type_attributes_hook (const_tree, const_tree);
 +
 +#undef TARGET_OPTION_OVERRIDE
 +#define TARGET_OPTION_OVERRIDE avr32_option_override
@@ -10127,7 +10131,7 @@
 +#define TARGET_DEFAULT_SHORT_ENUMS hook_bool_void_false
 +
 +#undef TARGET_PROMOTE_PROTOTYPES
-+#define TARGET_PROMOTE_PROTOTYPES hook_bool_tree_true
++#define TARGET_PROMOTE_PROTOTYPES hook_bool_const_tree_true
 +
 +#undef TARGET_MUST_PASS_IN_STACK
 +#define TARGET_MUST_PASS_IN_STACK avr32_must_pass_in_stack
@@ -10165,7 +10169,7 @@
 +#define TARGET_ATTRIBUTE_TABLE avr32_attribute_table
 +
 +#undef  TARGET_COMP_TYPE_ATTRIBUTES
-+#define TARGET_COMP_TYPE_ATTRIBUTES avr32_comp_type_attributes
++#define TARGET_COMP_TYPE_ATTRIBUTES avr32_comp_type_attributes_hook
 +
 +
 +#undef  TARGET_RTX_COSTS
@@ -10209,8 +10213,8 @@
 +    }
 +}
 +
-+enum reg_class
-+avr32_secondary_reload (bool in_p, rtx x, enum reg_class rclass ATTRIBUTE_UNUSED,
++reg_class_t
++avr32_secondary_reload (bool in_p, rtx x, reg_class_t rclass ATTRIBUTE_UNUSED,
 +                        enum machine_mode mode, secondary_reload_info *sri)
 +{
 +
@@ -10439,15 +10443,16 @@
 +
 +
 +static bool
-+avr32_rtx_costs (rtx x, int code, int outer_code, int *total)
++avr32_rtx_costs (rtx x, int code, int outer_code, int opno ATTRIBUTE_UNUSED,
++		 int *total, bool speed ATTRIBUTE_UNUSED)
 +{
-+  *total = avr32_rtx_costs_1 (x, code, outer_code);
++  *total = avr32_rtx_costs_1 (x, (enum rtx_code) code, outer_code);
 +  return true;
 +}
 +
 +
 +bool
-+avr32_cannot_force_const_mem (rtx x ATTRIBUTE_UNUSED)
++avr32_cannot_force_const_mem (enum machine_mode mode ATTRIBUTE_UNUSED, rtx x)
 +{
 +  /* Do not want symbols in the constant pool when compiling pic or if using
 +     address pseudo instructions. */
@@ -10461,14 +10466,14 @@
 +  /* { name, min_len, max_len, decl_req, type_req, fn_type_req, handler } */
 +  /* Interrupt Service Routines have special prologue and epilogue
 +     requirements.  */
-+  {"isr", 0, 1, false, false, false, avr32_handle_isr_attribute},
-+  {"interrupt", 0, 1, false, false, false, avr32_handle_isr_attribute},
-+  {"acall", 0, 1, false, true, true, avr32_handle_acall_attribute},
-+  {"naked", 0, 0, true, false, false, avr32_handle_fndecl_attribute},
-+  {"rmw_addressable", 0, 0, true, false, false, NULL},
-+  {"flashvault", 0, 1, true, false, false, avr32_handle_fndecl_attribute},
-+  {"flashvault_impl", 0, 1, true, false, false, avr32_handle_fndecl_attribute},
-+  {NULL, 0, 0, false, false, false, NULL}
++  {"isr", 0, 1, false, false, false, avr32_handle_isr_attribute, false},
++  {"interrupt", 0, 1, false, false, false, avr32_handle_isr_attribute, false},
++  {"acall", 0, 1, false, true, true, avr32_handle_acall_attribute, false},
++  {"naked", 0, 0, true, false, false, avr32_handle_fndecl_attribute, false},
++  {"rmw_addressable", 0, 0, true, false, false, NULL, false},
++  {"flashvault", 0, 1, true, false, false, avr32_handle_fndecl_attribute, false},
++  {"flashvault_impl", 0, 1, true, false, false, avr32_handle_fndecl_attribute, false},
++  {NULL, 0, 0, false, false, false, NULL, false}
 +};
 +
 +
@@ -10648,7 +10653,7 @@
 +tree int_ftype_int, int_ftype_void, short_ftype_short, void_ftype_int_int,
 +  void_ftype_ptr_int;
 +tree void_ftype_int, void_ftype_ulong, void_ftype_void, int_ftype_ptr_int;
-+tree short_ftype_short, int_ftype_int_short, int_ftype_short_short,
++tree int_ftype_int_short, int_ftype_short_short,
 +  short_ftype_short_short;
 +tree int_ftype_int_int, longlong_ftype_int_short, longlong_ftype_short_short;
 +tree void_ftype_int_int_int_int_int, void_ftype_int_int_int;
@@ -10684,7 +10689,7 @@
 +
 +#define DSP_BUILTIN(code, builtin, ftype) \
 +  { 1, CODE_FOR_##code, "__builtin_" #code , \
-+  AVR32_BUILTIN_##builtin, 0, 0, ftype }
++  AVR32_BUILTIN_##builtin, UNKNOWN, 0, ftype }
 +
 +  DSP_BUILTIN (mulsathh_h,    MULSATHH_H,    &short_ftype_short_short),
 +  DSP_BUILTIN (mulsathh_w,    MULSATHH_W,    &int_ftype_short_short),
@@ -10968,7 +10973,7 @@
 +{
 +  const struct builtin_description *d;
 +  unsigned int i;
-+  enum insn_code icode = 0;
++  enum insn_code icode = CODE_FOR_nothing;
 +  tree fndecl = TREE_OPERAND (CALL_EXPR_FN (exp), 0);
 +  tree arg0, arg1, arg2;
 +  rtx op0, op1, op2, pat;
@@ -11327,7 +11332,7 @@
 +	  arg0 = build1 (NOP_EXPR,
 +			 (*lang_hooks.types.type_for_mode) (mode0, 0), arg0);
 +
-+	op0 = expand_expr (arg0, NULL_RTX, HImode, 0);
++	op0 = expand_expr (arg0, NULL_RTX, HImode, EXPAND_NORMAL);
 +	tmode = insn_data[icode].operand[0].mode;
 +
 +
@@ -11655,7 +11660,7 @@
 +             op0 = GEN_INT (TREE_INT_CST_LOW (addr));
 +           else
 +             {
-+               op0 = expand_expr (arg0, NULL_RTX, VOIDmode, 0);
++               op0 = expand_expr (arg0, NULL_RTX, VOIDmode, EXPAND_NORMAL);
 +               if (GET_CODE (op0) == SYMBOL_REF)
 +                 SYMBOL_REF_FLAGS (op0) |= (1 << SYMBOL_FLAG_RMW_ADDR_SHIFT);
 +             }
@@ -11671,7 +11676,7 @@
 +                 error ("Parameter 1 to __builtin_mem(s/c/t) must be a Ks15<<2 address or a rmw addressable symbol.");
 +                 return const0_rtx;
 +               }
-+             op1 = expand_expr (arg1, NULL_RTX, VOIDmode, 0);
++             op1 = expand_expr (arg1, NULL_RTX, VOIDmode, EXPAND_NORMAL);
 +             if (!CONST_INT_P (op1) || INTVAL (op1) > 31 || INTVAL (op1) < 0)
 +               {
 +                 error ("Parameter 2 to __builtin_mem(s/c/t) must be a constant between 0 and 31.");
@@ -11681,7 +11686,7 @@
 +             return const0_rtx;
 +           }
 +         op0 = gen_rtx_MEM(SImode, op0);
-+         op1 = expand_expr (arg1, NULL_RTX, VOIDmode, 0);
++         op1 = expand_expr (arg1, NULL_RTX, VOIDmode, EXPAND_NORMAL);
 +         mode0 = insn_data[icode].operand[1].mode;
 +         
 +         
@@ -11741,7 +11746,7 @@
 +     case AVR32_BUILTIN_DELAY_CYCLES: 
 +       {
 +       arg0 = CALL_EXPR_ARG (exp, 0);
-+       op0 = expand_expr (arg0, NULL_RTX, VOIDmode, 0);
++       op0 = expand_expr (arg0, NULL_RTX, VOIDmode, EXPAND_NORMAL);
 + 
 +       if (TARGET_ARCH_AP)
 +         error (" __builtin_avr32_delay_cycles() not supported for \'%s\' architecture.", avr32_arch_name);
@@ -12047,7 +12052,7 @@
 +refer to expr.h for additional documentation.
 +*/
 +bool
-+avr32_must_pass_in_stack (enum machine_mode mode ATTRIBUTE_UNUSED, tree type)
++avr32_must_pass_in_stack (enum machine_mode mode ATTRIBUTE_UNUSED, const_tree type)
 +{
 +  if (type && AGGREGATE_TYPE_P (type)
 +      /* If the alignment is less than the size then pass in the struct on
@@ -12076,7 +12081,7 @@
 +
 +
 +bool
-+avr32_strict_argument_naming (CUMULATIVE_ARGS * ca ATTRIBUTE_UNUSED)
++avr32_strict_argument_naming (cumulative_args_t ca ATTRIBUTE_UNUSED)
 +{
 +  return true;
 +}
@@ -12092,16 +12097,16 @@
 +   is passed in whatever way is appropriate for passing a pointer to that type.
 +*/
 +bool
-+avr32_pass_by_reference (CUMULATIVE_ARGS * cum ATTRIBUTE_UNUSED,
++avr32_pass_by_reference (cumulative_args_t cum ATTRIBUTE_UNUSED,
 +			 enum machine_mode mode ATTRIBUTE_UNUSED,
-+			 tree type, bool named ATTRIBUTE_UNUSED)
++			 const_tree type, bool named ATTRIBUTE_UNUSED)
 +{
 +  return (type && (TREE_CODE (TYPE_SIZE (type)) != INTEGER_CST));
 +}
 +
 +
 +static int
-+avr32_arg_partial_bytes (CUMULATIVE_ARGS * pcum ATTRIBUTE_UNUSED,
++avr32_arg_partial_bytes (cumulative_args_t pcum ATTRIBUTE_UNUSED,
 +			 enum machine_mode mode ATTRIBUTE_UNUSED,
 +			 tree type ATTRIBUTE_UNUSED,
 +			 bool named ATTRIBUTE_UNUSED)
@@ -12289,13 +12294,13 @@
 +      /* All registers which are used and are not shadowed must be saved. */
 +      for (reg = 0; reg <= max_reg; reg++)
 +	if (df_regs_ever_live_p (INTERNAL_REGNUM (reg))
-+	    || (!current_function_is_leaf
++	    || (!crtl->is_leaf
 +		&& call_used_regs[INTERNAL_REGNUM (reg)]))
 +	  save_reg_mask |= (1 << reg);
 +
 +      /* Check LR */
 +      if ((df_regs_ever_live_p (LR_REGNUM)
-+	   || !current_function_is_leaf || frame_pointer_needed)
++	   || !crtl->is_leaf || frame_pointer_needed)
 +	  /* Only non-shadowed register models */
 +	  && (func_type == AVR32_FT_ISR_NONE))
 +	save_reg_mask |= (1 << ASM_REGNUM (LR_REGNUM));
@@ -12343,7 +12348,7 @@
 +
 +        /* Check LR */
 +        if ((df_regs_ever_live_p (LR_REGNUM)
-+        || !current_function_is_leaf
++        || !crtl->is_leaf
 +        || (optimize_size
 +        && save_reg_mask
 +        && !crtl->calls_eh_return)
@@ -12528,7 +12533,7 @@
 +           crtl->args.pretend_args_size);
 +
 +  fprintf (f, "\t# frame_needed = %i, leaf_function = %i\n",
-+           frame_pointer_needed, current_function_is_leaf);
++           frame_pointer_needed, crtl->is_leaf);
 +
 +  fprintf (f, "\t# uses_anonymous_args = %i\n",
 +           crtl->args.info.uses_anonymous_args);
@@ -12593,7 +12598,7 @@
 +				   GEN_INT (-4 * nr_regs)));
 +  RTX_FRAME_RELATED_P (tmp) = 1;
 +  XVECEXP (dwarf, 0, 0) = tmp;
-+  REG_NOTES (insn) = gen_rtx_EXPR_LIST (REG_FRAME_RELATED_EXPR, dwarf,
++  REG_NOTES (insn) = alloc_EXPR_LIST (REG_FRAME_RELATED_EXPR, dwarf,
 +					REG_NOTES (insn));
 +  return insn;
 +}
@@ -12623,8 +12628,6 @@
 +    {
 +      rtx unspec;
 +      rtx mem = gen_rtx_MEM (SImode, plus_constant (Pmode, from, j * 4));
-+      MEM_IN_STRUCT_P (mem) = in_struct_p;
-+      MEM_SCALAR_P (mem) = scalar_p;
 +      unspec = gen_rtx_UNSPEC (VOIDmode, gen_rtvec (1, mem), UNSPEC_LDM);
 +      XVECEXP (result, 0, i) = gen_rtx_SET (VOIDmode, regs[j], unspec);
 +    }
@@ -12645,8 +12648,6 @@
 +  for (j = 0; i < count; i++, j++)
 +    {
 +      rtx mem = gen_rtx_MEM (SImode, plus_constant (Pmode, to, j * 4));
-+      MEM_IN_STRUCT_P (mem) = in_struct_p;
-+      MEM_SCALAR_P (mem) = scalar_p;
 +      XVECEXP (result, 0, i)
 +	= gen_rtx_SET (VOIDmode, mem,
 +		       gen_rtx_UNSPEC (VOIDmode,
@@ -12668,8 +12669,6 @@
 +  rtx st_src, st_dst;
 +  int src_offset = 0, dst_offset = 0;
 +  int block_size;
-+  int dst_in_struct_p, src_in_struct_p;
-+  int dst_scalar_p, src_scalar_p;
 +  int unaligned;
 +
 +  if (GET_CODE (operands[2]) != CONST_INT
@@ -12685,10 +12684,6 @@
 +  st_dst = XEXP (operands[0], 0);
 +  st_src = XEXP (operands[1], 0);
 +
-+  dst_in_struct_p = MEM_IN_STRUCT_P (operands[0]);
-+  dst_scalar_p = MEM_SCALAR_P (operands[0]);
-+  src_in_struct_p = MEM_IN_STRUCT_P (operands[1]);
-+  src_scalar_p = MEM_SCALAR_P (operands[1]);
 +
 +  dst = copy_to_mode_reg (SImode, st_dst);
 +  src = copy_to_mode_reg (SImode, st_src);
@@ -12737,11 +12732,6 @@
 +
 +	bytes_to_go -= GET_MODE_SIZE (move_mode);
 +
-+	MEM_IN_STRUCT_P (dst_mem) = dst_in_struct_p;
-+	MEM_SCALAR_P (dst_mem) = dst_scalar_p;
-+
-+	MEM_IN_STRUCT_P (src_mem) = src_in_struct_p;
-+	MEM_SCALAR_P (src_mem) = src_scalar_p;
 +	emit_move_insn (dst_mem, src_mem);
 +
 +      }
@@ -12912,7 +12902,7 @@
 +	  dwarf = gen_rtx_SET (VOIDmode, stack_pointer_rtx,
 +			       gen_rtx_PLUS (SImode, stack_pointer_rtx,
 +					     GEN_INT (-get_frame_size ())));
-+	  REG_NOTES (insn) = gen_rtx_EXPR_LIST (REG_FRAME_RELATED_EXPR,
++	  REG_NOTES (insn) = alloc_EXPR_LIST (REG_FRAME_RELATED_EXPR,
 +						dwarf, REG_NOTES (insn));
 +	  RTX_FRAME_RELATED_P (insn) = 1;
 +
@@ -12928,7 +12918,7 @@
 +	    }
 +
 +	  /* Mark the temp register as dead */
-+	  REG_NOTES (insn) = gen_rtx_EXPR_LIST (REG_DEAD, temp_reg,
++	  REG_NOTES (insn) = alloc_EXPR_LIST (REG_DEAD, temp_reg,
 +						REG_NOTES (insn));
 +
 +
@@ -13184,7 +13174,10 @@
 +    {
 +      if (reglist16_vect & (1 << i))
 +	{
-+          first_reg == true ?  first_reg = false : strcat(reglist16_string,", ");
++          if (first_reg)
++            first_reg = false;
++          else
++            strcat (reglist16_string, ", ");
 +	  strcat (reglist16_string, reg_names[INTERNAL_REGNUM (i)]);
 +	}
 +    }
@@ -13514,7 +13507,7 @@
 +
 +/* Return a rtx used for the return value from a function call. */
 +rtx
-+avr32_function_value (tree type, tree func, bool outgoing ATTRIBUTE_UNUSED)
++avr32_function_value (const_tree type, const_tree func, bool outgoing ATTRIBUTE_UNUSED)
 +{
 +  if (avr32_return_in_memory (type, func))
 +    return NULL_RTX;
@@ -13774,7 +13767,7 @@
 +   if a 1-, 2- or 3-byte structure is returned at the most significant end of a
 +   4-byte register, FUNCTION_VALUE should provide an SImode rtx. */
 +bool
-+avr32_return_in_msb (tree type ATTRIBUTE_UNUSED)
++avr32_return_in_msb (const_tree type ATTRIBUTE_UNUSED)
 +{
 +  /* if ( AGGREGATE_TYPE_P (type) ) if ((int_size_in_bytes(type) == 1) ||
 +     ((int_size_in_bytes(type) == 2) && TYPE_ALIGN_UNIT(type) >= 2)) return
@@ -13792,7 +13785,7 @@
 +  memory.
 +*/
 +bool
-+avr32_return_in_memory (tree type, tree fntype ATTRIBUTE_UNUSED)
++avr32_return_in_memory (const_tree type, const_tree fntype ATTRIBUTE_UNUSED)
 +{
 +  if (TYPE_MODE (type) == VOIDmode)
 +    return false;
@@ -14121,7 +14114,7 @@
 +{
 +  struct machine_function *machine;
 +  machine =
-+    (machine_function *) ggc_alloc_cleared (sizeof (machine_function));
++    (machine_function *) ggc_internal_cleared_alloc (sizeof (machine_function));
 +
 +#if AVR32_FT_UNKNOWN != 0
 +  machine->func_type = AVR32_FT_UNKNOWN;
@@ -14806,7 +14799,10 @@
 +		{
 +		  if (value & (1 << i))
 +		    {
-+			first_reg == true ?  first_reg = false : strcat(reglist16_string,", ");
++			if (first_reg)
++			  first_reg = false;
++			else
++			  strcat (reglist16_string, ", ");
 +			strcat(reglist16_string,reg_names[INTERNAL_REGNUM(i)]);		      
 +		    }
 +		}
@@ -14820,7 +14816,7 @@
 +	  }
 +
 +	/* Print Value */
-+	fprintf (stream, "%d", value);
++	fprintf (stream, HOST_WIDE_INT_PRINT_DEC, value);
 +	break;
 +      }
 +    case CONST_DOUBLE:
@@ -15037,12 +15033,12 @@
 +	for (i = 0; i < count; ++i)
 +	  {
 +	    rtx vec_elm = XVECEXP (x, 0, i);
-+	    if (GET_MODE (vec_elm) != SET)
++	    if (GET_CODE (vec_elm) != SET)
 +	      {
 +		debug_rtx (vec_elm);
 +		internal_error ("Unknown element in parallel expression!");
 +	      }
-+	    if (GET_MODE (XEXP (vec_elm, 0)) == REG)
++	    if (GET_CODE (XEXP (vec_elm, 0)) == REG)
 +	      {
 +		/* Load multiple */
 +		reglist16 |= 1 << ASM_REGNUM (REGNO (XEXP (vec_elm, 0)));
@@ -15454,7 +15450,7 @@
 +     the list since the placement is less constrained than any existing
 +     entry.  Otherwise, we insert the new fix before MAX_MP and, if
 +     necessary, adjust the constraints on the other entries.  */
-+  mp = xmalloc (sizeof (*mp));
++  mp = (Mnode *) xmalloc (sizeof (*mp));
 +  mp->fix_size = fix->fix_size;
 +  mp->mode = fix->mode;
 +  mp->value = fix->value;
@@ -15635,7 +15631,7 @@
 +    }
 +
 +  /* We need to create a new entry.  */
-+  mp = xmalloc (sizeof (*mp));
++  mp = (Mnode *) xmalloc (sizeof (*mp));
 +  mp->fix_size = fix->fix_size;
 +  mp->mode = fix->mode;
 +  mp->value = fix->value;
@@ -15802,7 +15798,7 @@
 +  if (!cfun->machine->minipool_label_head)
 +    {
 +      cfun->machine->minipool_label_head =
-+	ggc_alloc (sizeof (minipool_labels));
++	(minipool_labels *) ggc_internal_alloc (sizeof (minipool_labels));
 +      cfun->machine->minipool_label_tail = cfun->machine->minipool_label_head;
 +      cfun->machine->minipool_label_head->label = label;
 +      cfun->machine->minipool_label_head->next = 0;
@@ -15811,7 +15807,7 @@
 +  else
 +    {
 +      cfun->machine->minipool_label_tail->next =
-+	ggc_alloc (sizeof (minipool_labels));
++	(minipool_labels *) ggc_internal_alloc (sizeof (minipool_labels));
 +      cfun->machine->minipool_label_tail->next->label = label;
 +      cfun->machine->minipool_label_tail->next->next = 0;
 +      cfun->machine->minipool_label_tail->next->prev =
@@ -17011,11 +17007,10 @@
 +/* Check if the next insn is a conditional insn that will emit a compare
 +   for itself.
 +*/
-+rtx
++bool
 +next_insn_emits_cmp (rtx cur_insn)
 +{
 +  rtx next_insn = next_nonnote_insn (cur_insn);
-+  rtx cond = NULL_RTX;
 +  if (next_insn != NULL_RTX
 +      && INSN_P (next_insn))
 +    {
@@ -17023,9 +17018,9 @@
 +            && (GET_CODE (SET_SRC (PATTERN (next_insn))) == IF_THEN_ELSE)
 +            && (XEXP (XEXP (SET_SRC (PATTERN (next_insn)), 0),0) != cc0_rtx))
 +           || GET_CODE (PATTERN (next_insn)) == COND_EXEC )
-+        return TRUE;
++        return true;
 +    }
-+  return FALSE;
++  return false;
 +}
 +
 +
@@ -17395,6 +17390,13 @@
 +  avr32_initialize_trampoline (m_tramp, fnaddr, static_chain);
 +}
 +
++static int
++avr32_comp_type_attributes_hook (const_tree type1, const_tree type2)
++{
++  return avr32_comp_type_attributes (CONST_CAST_TREE (type1),
++                                     CONST_CAST_TREE (type2));
++}
++
 +/* If-conversion state used to live in IFCVT_EXTRA_FIELDS. That macro
 +   is poisoned, so the fields stay private to this file and ifcvt.c
 +   resets them through IFCVT_MACHDEP_INIT. */
@@ -17601,7 +17603,7 @@
 +
 +              /* We can try to put the operation outside the if-then-else
 +                 blocks and insert a move. */
-+              if ( !insn_invalid_p (insn)
++              if ( !insn_invalid_p (insn, false)
 +                   /* Do not allow conditional insns to be moved outside the
 +                      if-then-else. */
 +                   && !reg_mentioned_p (cc0_rtx, insn)
@@ -17628,10 +17630,10 @@
 +                  /* Check again that the insn is valid. For some insns the insn might
 +                     become invalid if the destination register is changed. Ie. for mulacc
 +                     operations. */
-+                  if ( insn_invalid_p (new_insn) )
++                  if ( insn_invalid_p (new_insn, false) )
 +                    return NULL_RTX;
 +
-+                  emit_insn_before_setloc (seq, cmp_insn, INSN_LOCATOR (insn));
++                  emit_insn_before_setloc (seq, cmp_insn, INSN_LOCATION (insn));
 +
 +                  if (dump_file)
 +                    fprintf (dump_file,
@@ -17652,7 +17654,7 @@
 +                        {
 +                          /* Add the REG_DEAD note to the new insn. */
 +                          rtx dead_reg = XEXP (link, 0);
-+                          REG_NOTES (new_insn) = gen_rtx_EXPR_LIST (REG_DEAD, dead_reg, REG_NOTES (new_insn));
++                          REG_NOTES (new_insn) = alloc_EXPR_LIST (REG_DEAD, dead_reg, REG_NOTES (new_insn));
 +                          /* Remove the REG_DEAD note from the insn we convert to a move. */
 +                          if ( prev_link )
 +                            XEXP (prev_link, 1) = XEXP (link, 1);
@@ -17665,7 +17667,7 @@
 +                        }
 +                    }
 +                  /* Add a REG_DEAD note to signal that the scratch register is dead. */
-+                  REG_NOTES (insn) = gen_rtx_EXPR_LIST (REG_DEAD, scratch_reg, REG_NOTES (insn));
++                  REG_NOTES (insn) = alloc_EXPR_LIST (REG_DEAD, scratch_reg, REG_NOTES (insn));
 +
 +                  /* If this is the first change in this IF-block then
 +                     signal that we have made a change. */
@@ -17731,7 +17733,7 @@
 +      /* Revert all reg_notes for the moved insn. */
 +      for (link = REG_NOTES (avr32_ifcvt.moved_insns[n]); link; link = XEXP (link, 1))
 +        {
-+          REG_NOTES (avr32_ifcvt.extra_move_insns[n]) = gen_rtx_EXPR_LIST (REG_NOTE_KIND (link),
++          REG_NOTES (avr32_ifcvt.extra_move_insns[n]) = alloc_EXPR_LIST (REG_NOTE_KIND (link),
 +                                                                        XEXP (link, 0),
 +                                                                        REG_NOTES (avr32_ifcvt.extra_move_insns[n]));
 +        }
@@ -17818,7 +17820,7 @@
 +  int words_in_intval = GET_MODE_SIZE (mode)/UNITS_PER_WORD;
 +  int words_in_split_values = GET_MODE_SIZE (new_mode)/UNITS_PER_WORD;
 +  const int words_in_const_int = HOST_BITS_PER_WIDE_INT / BITS_PER_WORD;
-+  HOST_WIDE_INT *val = alloca (words_in_intval * UNITS_PER_WORD);
++  HOST_WIDE_INT *val = (HOST_WIDE_INT *) alloca (words_in_intval * UNITS_PER_WORD);
 +
 +  avr32_get_intval (mode, expr, val);
 +
@@ -18051,10 +18053,10 @@
 +extern enum direction avr32_function_arg_padding (enum machine_mode mode,
 +						  const_tree type);
 +#endif /* ARGS_SIZE_RTX */
-+extern rtx avr32_function_value (tree valtype, tree func, bool outgoing);
++extern rtx avr32_function_value (const_tree valtype, const_tree func, bool outgoing);
 +extern rtx avr32_libcall_value (enum machine_mode mode);
 +extern int avr32_sched_use_dfa_pipeline_interface (void);
-+extern bool avr32_return_in_memory (tree type, tree fntype);
++extern bool avr32_return_in_memory (const_tree type, const_tree fntype);
 +extern void avr32_regs_to_save (char *operand);
 +extern void avr32_target_asm_function_prologue (FILE * file,
 +						HOST_WIDE_INT size);
@@ -18100,20 +18102,20 @@
 +extern int avr32_const_ok_for_constraint_p (HOST_WIDE_INT value, char c,
 +					    const char *str);
 +
-+extern bool avr32_cannot_force_const_mem (rtx x);
++extern bool avr32_cannot_force_const_mem (enum machine_mode, rtx);
 +
 +extern void avr32_init_builtins (void);
 +
 +extern rtx avr32_expand_builtin (tree exp, rtx target, rtx subtarget,
 +				 enum machine_mode mode, int ignore);
 +
-+extern bool avr32_must_pass_in_stack (enum machine_mode mode, tree type);
++extern bool avr32_must_pass_in_stack (enum machine_mode mode, const_tree type);
 +
-+extern bool avr32_strict_argument_naming (CUMULATIVE_ARGS * ca);
++extern bool avr32_strict_argument_naming (cumulative_args_t ca);
 +
-+extern bool avr32_pass_by_reference (CUMULATIVE_ARGS * cum,
++extern bool avr32_pass_by_reference (cumulative_args_t cum,
 +				     enum machine_mode mode,
-+				     tree type, bool named);
++				     const_tree type, bool named);
 +
 +extern rtx avr32_gen_load_multiple (rtx * regs, int count, rtx from,
 +				    int write_back, int in_struct_p,
@@ -18154,7 +18156,7 @@
 +
 +rtx get_next_insn_cond (rtx cur_insn);
 +int set_next_insn_cond (rtx cur_insn, rtx cond);
-+rtx next_insn_emits_cmp (rtx cur_insn);
++bool next_insn_emits_cmp (rtx cur_insn);
 +void avr32_override_options (void);
 +void avr32_load_pic_register (void);
 +#ifdef GCC_BASIC_BLOCK_H
