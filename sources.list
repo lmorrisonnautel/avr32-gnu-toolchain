@@ -1,0 +1,11 @@
+# sha256  filename  url
+5ff75116b8f763fa0fb5621af80fc6fb3ea0f1b1a57520874982f03f26cd607f  gcc-4.4.7.tar.bz2  https://ftp.gnu.org/gnu/gcc/gcc-4.4.7/gcc-4.4.7.tar.bz2
+2ab2e5b03e086d12c6295f831adad46b3e1410a3a234933a2e8fac66cb2e7a19  binutils-2.23.1.tar.bz2  https://ftp.gnu.org/gnu/binutils/binutils-2.23.1.tar.bz2
+db426394965c48c1d29023e1cc6d965ea6b9a9035d8a849be2750ca4659a3d07  newlib-1.16.0.tar.gz  https://sourceware.org/pub/newlib/newlib-1.16.0.tar.gz
+dbc2db76fdd4e99f85d5e35aa378ed62c283e0d586b91bd8703aff75a7804c28  gmp-5.0.2.tar.bz2  https://ftp.gnu.org/gnu/gmp/gmp-5.0.2.tar.bz2
+8f4e5f9c53536cb798a30455ac429b1f9fc75a0f8af32d6e0ac31ebf1024821f  mpfr-3.0.0.tar.bz2  https://ftp.gnu.org/gnu/mpfr/mpfr-3.0.0.tar.bz2
+fd3efe422f0d454592059e80f2c00d1a2e381bf2beda424c5094abd4deb049ac  mpc-0.9.tar.gz  https://www.multiprecision.org/downloads/mpc-0.9.tar.gz
+a84471733f86ac2c1240a6d28b705b05a6b79c3cca8835c3712efbdf813c5eb6  autoconf-2.64.tar.gz  https://ftp.gnu.org/gnu/autoconf/autoconf-2.64.tar.gz
+b7b37c0c0f09a286cf55cad408d74aef97774d73d744c88c396ff7957045d4cb  automake-1.11.1.tar.gz  https://ftp.gnu.org/gnu/automake/automake-1.11.1.tar.gz
+8fdd5661a9f64c43c6686019744b2dfac9104ffb64837d789a391913959468a9  avr32-patches.tar.gz  https://codeload.github.com/embecosm/avr32-toolchain/tar.gz/7ef4d7fae6b44c174ca5583a532076d0230eb5d4
+0f427d5231b277e48a0b4a907121fc0ceb510ef21dde68316316e8d197cd50f4  avr32-headers-6.2.0.742.zip  https://github.com/monome/avr32-toolchain-linux/raw/ac4fe6f831ffcd026147ce88bf8427df1678737b/avr32-headers-6.2.0.742.zip

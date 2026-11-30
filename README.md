@@ -1,0 +1,73 @@
+# AVR32 GNU toolchain
+
+Docker image that rebuilds the final Atmel/Microchip bare-metal AVR32 toolchain for UC3 parts. The image is aimed at CI jobs: `avr32-gcc` is on `PATH`, and the compiler is checked by compiling a small UC3 program before the image is published.
+
+The published toolchain is **3.4.3.820** (August 2015). Its compiler versions are unchanged from the 3.4.2 source drop:
+
+| Piece | Version |
+| --- | --- |
+| GCC | 4.4.7, languages C and C++98 |
+| Binutils | 2.23.1 |
+| Newlib | 1.16.0 |
+| Device headers | 6.2.0.742 |
+| Target | `avr32` ELF, installed as `avr32-gcc` |
+
+GCC 4.4.7 implements C++98. C++11 and C++14 are not available from this compiler.
+
+## What is included
+
+The build follows Atmel's bare-metal package list: binutils, a C bootstrap compiler, newlib, then the final C/C++ compiler. That is the toolchain used for UC3 firmware.
+
+The separate AVR32 Linux toolchain (uClibc, a second `avr32-linux` compiler, kernel headers) is not built. GDB is not built either; Atmel had already removed it from the Linux-hosted 3.4.2 packages. The official device-header zip is installed whole, so a few AP7000 headers are present next to the UC3 headers. No AP7 or Linux C library is built.
+
+## Image layout
+
+The image is built in three stages.
+
+1. **Fetch.** A current Debian image downloads the pinned tarballs in [`sources.list`](sources.list) and checks SHA-256.
+2. **Compile.** Debian 8 (Jessie) builds the tools. That host is old enough for GCC 4.4.7, Binutils 2.23.1, Autoconf 2.64, and Automake 1.11.1. Binutils is linked with `-all-static` when the link succeeds, and the final GCC is linked with `-static`. If a full static link fails, the build retries with `-static-libgcc -static-libstdc++`. GMP, MPFR, and MPC are built as static libraries and linked into the compiler.
+3. **Runtime.** The installed tree under `/opt/avr32` is copied onto `debian:bookworm-slim`, with GNU make, `libstdc++6`, and `zlib1g`. Binaries built against Jessie's glibc run on Bookworm. The extra libraries cover a compiler that did not end up fully static.
+
+`avr32-gcc --version` reports `AVR_32_bit_GNU_Toolchain_3.4.3_820`.
+
+## Use in CI
+
+```yaml
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    container: ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3
+    steps:
+      - uses: actions/checkout@v4
+      - run: avr32-gcc -mpart=uc3a0512 -O2 -o firmware.elf main.c
+```
+
+Locally:
+
+```bash
+docker build -t avr32-gnu-toolchain:3.4.3 .
+docker run --rm avr32-gnu-toolchain:3.4.3
+```
+
+GitHub Actions (`.github/workflows/image.yml`) builds `linux/amd64` and pushes:
+
+- `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3`
+- `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3.820`
+- `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:latest`
+
+The first push creates a private GHCR package even though this repository is public. After that run, open the package settings and set the visibility to public, or other CI jobs cannot pull it.
+
+## Sources
+
+Scripts in this repository are MIT. The image downloads, and therefore redistributes in compiled form:
+
+- GNU GCC, Binutils, GMP, MPFR, MPC, Autoconf, and Automake (GPL)
+- Newlib
+- Atmel's AVR32 3.4.2 patch series, from [embecosm/avr32-toolchain](https://github.com/embecosm/avr32-toolchain) commit `7ef4d7fae6b44c174ca5583a532076d0230eb5d4`
+- Atmel device headers 6.2.0.742, from the archive in [monome/avr32-toolchain-linux](https://github.com/monome/avr32-toolchain-linux) commit `ac4fe6f831ffcd026147ce88bf8427df1678737b`
+
+Microchip did not publish a separate 3.4.3 compiler patch tarball. The 3.4.3.820 manifest still lists GCC 4.4.7, Binutils 2.23.1, and Newlib 1.16.0; the header package moved to 6.2.0.742. MPC 0.9 is downloaded from the MPC project because the GNU FTP server no longer carries that tarball.
+
+## Later compiler ports
+
+A newer AVR32 GCC, with C++11 or C++14 language support and a matching library, means moving this patch series onto a later GCC. That work is not started here. The Jessie builder and the Bookworm runtime stay useful for that port: the runtime image does not have to stay on Debian 8 once the host tools can be built on a newer compiler.
