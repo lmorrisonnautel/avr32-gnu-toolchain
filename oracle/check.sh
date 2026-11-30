@@ -36,10 +36,14 @@ cc_one() {
     name=${march}-${opt}-${stem}${tag}
     obj=${out}/${name}.o
     dis=${out}/${name}.dis
+    extra=()
+    if [[ ${tag} != -hard ]]; then
+        extra+=(-msoft-float)
+    fi
     if [[ ${file} == *.cpp ]]; then
-        avr32-g++ -march="${march}" -"${opt}" -c "$@" "${file}" -o "${obj}" || return 1
+        avr32-g++ -march="${march}" -"${opt}" "${extra[@]}" -c "$@" "${file}" -o "${obj}" || return 1
     else
-        avr32-gcc -march="${march}" -"${opt}" -c "$@" "${file}" -o "${obj}" || return 1
+        avr32-gcc -march="${march}" -"${opt}" "${extra[@]}" -c "$@" "${file}" -o "${obj}" || return 1
     fi
     avr32-objdump -d "${obj}" > "${dis}" || return 1
     summarize "${dis}" > "${out}/${name}.sum"
@@ -175,7 +179,7 @@ for march in "${arches[@]}"; do
         forbid_op "${dis}" ordinary rete
 
         dis=${out}/${march}-${opt}-softfloat.dis
-        for op in fadd.s fsub.s fmul.s fmac.s fneg.s fabs.s ldc stc; do
+        for op in cop fadd.s fsub.s fmul.s fmac.s fneg.s fabs.s ldc stc; do
             forbid_op "${dis}" addf "${op}"
             forbid_op "${dis}" addd "${op}"
         done
