@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    # Fixes and Binutils 2.25 files publish their own tags. Ignoring this
-    # workflow file keeps those commits from rebuilding 3.4.3.820.
+    # Fixes, Binutils 2.25, and GCC 4.9 files publish their own tags.
+    # Ignoring this workflow file keeps those commits from rebuilding 3.4.3.820.
     paths-ignore:
       - "oracle/**"
       - ".github/workflows/oracle.yml"
@@ -14,13 +14,18 @@ on:
       - ".github/workflows/image.yml"
       - ".github/workflows/image-fixes.yml"
       - ".github/workflows/image-binutils.yml"
+      - ".github/workflows/image-gcc49.yml"
       - "Dockerfile.fixes"
       - "Dockerfile.binutils"
+      - "Dockerfile.gcc49"
       - "patches/fixes/**"
       - "patches/binutils-2.25/**"
+      - "patches/gcc-4.9/**"
       - "scripts/with-extra-patches.sh"
       - "scripts/with-binutils-2.25.sh"
+      - "scripts/with-gcc-4.9.sh"
       - "sources.binutils.list"
+      - "sources.gcc49.list"
       - "README.md"
       - "LICENSE"
   workflow_dispatch:
