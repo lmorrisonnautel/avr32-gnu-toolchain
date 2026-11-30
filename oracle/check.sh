@@ -67,19 +67,24 @@ summarize() {
                 return ""
             return name
         }
+        function opcode(line,    n, fields, a) {
+            if (line !~ /^[[:space:]]+[0-9a-fA-F]+:/)
+                return ""
+            n = split(line, fields, "\t")
+            if (n < 3)
+                return ""
+            split(fields[3], a, /[ ,]+/)
+            return a[1]
+        }
         {
             got = fname($0)
             if (got != "") {
                 fn = got
                 next
             }
-        }
-        /^[[:space:]]+[0-9a-fA-F]+:/ {
-            line = $0
-            sub(/^.*\t/, "", line)
-            split(line, a, /[ \t,]+/)
-            if (fn != "" && a[1] != "")
-                print fn, a[1]
+            op = opcode($0)
+            if (fn != "" && op != "")
+                print fn, op
         }
     ' "$1" | sort -u
 }
@@ -97,16 +102,24 @@ opcodes() {
                 return ""
             return name
         }
+        function opcode(line,    n, fields, a) {
+            if (line !~ /^[[:space:]]+[0-9a-fA-F]+:/)
+                return ""
+            n = split(line, fields, "\t")
+            if (n < 3)
+                return ""
+            split(fields[3], a, /[ ,]+/)
+            return a[1]
+        }
         {
             got = fname($0)
             if (got == fn) { on = 1; next }
             if (got != "" && on) exit
-        }
-        on && /^[[:space:]]+[0-9a-fA-F]+:/ {
-            line = $0
-            sub(/^.*\t/, "", line)
-            split(line, a, /[ \t,]+/)
-            print a[1]
+            if (on) {
+                op = opcode($0)
+                if (op != "")
+                    print op
+            }
         }
     ' "${dis}"
 }
@@ -171,11 +184,16 @@ for march in "${arches[@]}"; do
         fi
 
         dis=${out}/${march}-${opt}-align.dis
-        for func in read_odd copy_odd; do
-            for op in ld.w st.w ld.d st.d; do
-                forbid_op "${dis}" "${func}" "${op}"
+        require_op "${dis}" read_odd ld.ub
+        # -O0 spills the pointer with an aligned ld.w/st.w. The packed
+        # field itself is the ld.ub above. Optimized code has no spill.
+        if [[ ${opt} != O0 ]]; then
+            for func in read_odd copy_odd; do
+                for op in ld.w st.w ld.d st.d; do
+                    forbid_op "${dis}" "${func}" "${op}"
+                done
             done
-        done
+        fi
 
         dis=${out}/${march}-${opt}-delay.dis
         require_op "${dis}" delay_some sub
