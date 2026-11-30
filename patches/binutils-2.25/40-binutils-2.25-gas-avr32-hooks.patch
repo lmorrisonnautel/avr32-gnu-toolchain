@@ -1,0 +1,24 @@
+# Follow gas 2.25 interfaces.
+# fixup_segment no longer keeps a reloc count, and PARAMS() is gone.
+--- a/gas/config/tc-avr32.h
++++ b/gas/config/tc-avr32.h
+@@ -194,8 +194,6 @@
+   do						\
+     {						\
+       avr32_process_fixup(FIX, SEG);		\
+-      if (!(FIX)->fx_done)			\
+-	++seg_reloc_count;			\
+       goto SKIP;				\
+     }						\
+   while (0)
+--- a/gas/config/tc-avr32.c
++++ b/gas/config/tc-avr32.c
+@@ -105,7 +105,7 @@
+ {
+   /* Make sure that .word is 32 bits */
+   { "word", cons, 4 },
+-  { "file", (void (*) PARAMS ((int))) dwarf2_directive_file, 0 },
++  { "file", (void (*) (int)) dwarf2_directive_file, 0 },
+   { "loc", dwarf2_directive_loc, 0 },
+ 
+   /* .lcomm requires an explicit alignment parameter */
