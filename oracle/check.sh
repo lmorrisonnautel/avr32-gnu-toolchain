@@ -1,8 +1,8 @@
 #!/bin/bash
 # Compile the codegen corpus and check properties of the AVR32 objects.
 # ORACLE_PROFILE=official checks the published 3.4.3.820 image.
-# ORACLE_PROFILE=fixes checks the 4.4.7-fixes image, including the two
-# repairs, and uses oracle/baseline-fixes.
+# ORACLE_PROFILE=fixes checks the 4.4.7-fixes image, including the constant
+# mems repair, and uses oracle/baseline-fixes.
 # ORACLE_RECORD=1 writes that profile's baseline. A missing baseline records
 # once; an existing baseline is compared.
 set -euo pipefail
@@ -173,12 +173,8 @@ for march in "${arches[@]}"; do
             record_one "${march}" "${opt}" "${src}/rmw_abs.c" ""
         fi
     done
-    # The unpatched compiler ICEs on this builtin once the jump is optimized.
+    # GCC 4.4.7 ICEs on this builtin once the jump is optimized.
     record_one "${march}" O0 "${src}/setjmp.c" ""
-    if [[ ${profile} == fixes ]]; then
-        record_one "${march}" O2 "${src}/setjmp.c" ""
-        record_one "${march}" Os "${src}/setjmp.c" ""
-    fi
 done
 
 # Hard float is not a shipped multilib. Record it separately from the
@@ -333,10 +329,6 @@ fi
 if [[ ${profile} == fixes ]]; then
     for march in "${arches[@]}"; do
         for opt in O0 O2 Os; do
-            dis=${out}/${march}-${opt}-setjmp.dis
-            if ! grep -q $'\tmov\tpc,' "${dis}"; then
-                note "${dis} longjmp does not transfer with mov pc"
-            fi
             dis=${out}/${march}-${opt}-rmw_abs.dis
             if ! grep -Eq $'\tmems[[:space:]]+4[, ]' "${dis}"; then
                 note "${dis} absolute mems is not mems 4"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the official toolchain, then the two UC3 bugfixes, without changing
+# Build the official toolchain, then the constant-address mems fix, without changing
 # scripts/build-toolchain.sh. That script stays the recipe for image tag
 # 3.4.3.820. This wrapper only runs inside the fixes image.
 set -euo pipefail

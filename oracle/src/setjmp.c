@@ -1,6 +1,6 @@
 /*
- * The unpatched 4.4.7 compiler ICEs on this builtin at -O2 and -Os.
- * The fixes image must compile it at every level and finish with mov pc.
+ * -O2 and -Os on GCC 4.4.7 ICE in final_scan_insn for this builtin.
+ * The corpus compiles it at -O0 only.
  */
 void jump(void)
 {

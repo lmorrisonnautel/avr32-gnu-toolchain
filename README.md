@@ -62,7 +62,7 @@ Published tags are the names in [`image-tags`](image-tags) for the commit that w
 | `official` | Alias of that recreation, including after a newer port exists. |
 | `latest` | Default CI image. This is the one alias that may move to a newer port. |
 
-`4.4.7-fixes` is the same compiler plus two repairs, published by its own workflow rather than [`image-tags`](image-tags): an integer `__builtin_mems` address emits `mems`, and `__builtin_longjmp` compiles when optimized. `3.4.3.820` and `official` stay on the unrepaired compiler.
+`4.4.7-fixes` is the same compiler plus one repair, published by its own workflow rather than [`image-tags`](image-tags): an integer `__builtin_mems` address emits `mems`. `3.4.3.820` and `official` stay on the unrepaired compiler.
 
 Git tag `v3.4.3.820` is the source snapshot for that image. Pushing `main`, pushing a `v*` tag, or running the workflow by hand publishes whatever [`image-tags`](image-tags) lists on that commit. A later port lists its own tags and leaves `3.4.3.820` off the list, so it does not replace the official image. Re-run the workflow on git tag `v3.4.3.820` to publish the official image again.
 

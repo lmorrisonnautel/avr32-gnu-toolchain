@@ -49,7 +49,7 @@ WORKDIR /src
 COPY scripts/smoke.sh /tmp/smoke.sh
 RUN chmod +x /tmp/smoke.sh && /tmp/smoke.sh && rm -f /tmp/smoke.sh
 LABEL org.opencontainers.image.title="AVR32 GNU toolchain 4.4.7-fixes" \
-      org.opencontainers.image.description="Atmel AVR32 3.4.3.820 plus constant mems and builtin longjmp fixes" \
+      org.opencontainers.image.description="Atmel AVR32 3.4.3.820 plus a constant-address mems fix" \
       org.opencontainers.image.source="https://github.com/lmorrisonnautel/avr32-gnu-toolchain" \
       org.opencontainers.image.licenses="MIT"
 CMD ["avr32-gcc", "--version"]
