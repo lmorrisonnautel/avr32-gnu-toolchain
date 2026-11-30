@@ -1,0 +1,145 @@
+# Drop AVR32 locals that are stored and never read.
+# Relaxation and reloc emission recompute these values. symbolP was
+# only read by the compiled-out fix_new alternative, which goes with it.
+--- a/bfd/elf32-avr32.c
++++ b/bfd/elf32-avr32.c
+@@ -2273,7 +2273,7 @@
+       Elf_Internal_Rela *rela;
+       struct got_entry *got;
+       bfd_vma symval, r_offset, addend, addr;
+-      bfd_signed_vma size_adjust = 0, distance;
++      bfd_signed_vma size_adjust = 0;
+       unsigned long r_symndx;
+       bfd_boolean defined = TRUE, dynamic = FALSE;
+       unsigned char sym_type;
+@@ -2494,8 +2494,6 @@
+ 		symval += delta;
+ 	    }
+ 
+-	  distance = symval - addr;
+-
+ 	  /* First, try to make a direct reference.  If the symbol is
+ 	     dynamic or undefined, we must take care not to change its
+ 	     reference type, that is, we can't make it direct.
+@@ -3327,9 +3325,6 @@
+ 	  if (h->root.type == bfd_link_hash_defined
+ 	      || h->root.type == bfd_link_hash_defweak)
+ 	    {
+-	      bfd_boolean dyn;
+-
+-	      dyn = htab->root.dynamic_sections_created;
+ 	      sec = h->root.u.def.section;
+ 
+ 	      if (sec->output_section)
+@@ -3456,7 +3451,6 @@
+ 	      Elf_Internal_Rela outrel;
+ 	      bfd_byte *loc;
+ 	      bfd_boolean skip, relocate;
+-	      struct elf_avr32_link_hash_entry *avrh;
+ 
+ 	      pr_debug("Going to generate dynamic reloc...\n");
+ 
+@@ -3481,7 +3475,6 @@
+ 		memset(&outrel, 0, sizeof(outrel));
+ 	      else
+ 		{
+-		  avrh = (struct elf_avr32_link_hash_entry *)h;
+ 		  /* h->dynindx may be -1 if this symbol was marked to
+ 		     become local.  */
+ 		  if (h == NULL
+--- a/gas/config/tc-avr32.c
++++ b/gas/config/tc-avr32.c
+@@ -948,14 +948,13 @@
+ static int
+ match_pico_in(char *str)
+ {
+-  unsigned long regid;
+   char *end;
+ 
+   if (strncasecmp(str, "in", 2) != 0)
+     return 0;
+ 
+   str += 2;
+-  regid = strtoul(str, &end, 10);
++  strtoul(str, &end, 10);
+   if (!*str || *end)
+     return 0;
+ 
+@@ -2773,12 +2772,10 @@
+ 		       long stretch ATTRIBUTE_UNUSED)
+ {
+   struct cpool *pool;
+-  addressT address;
+   long old_size, new_size;
+   unsigned int entry;
+ 
+   pool = fragP->tc_frag_data.pool;
+-  address = fragP->fr_address + fragP->fr_fix;
+   old_size = fragP->fr_var;
+   new_size = 0;
+ 
+@@ -2811,14 +2808,12 @@
+   const struct avr32_opcode *opc;
+   const struct avr32_ifield *ifield;
+   bfd_reloc_code_real_type r_type;
+-  symbolS *symbolP;
+   fixS *fixP;
+   bfd_vma value;
+   int subtype;
+ 
+   opc = &avr32_opc_table[fragP->fr_subtype];
+   ifield = opc->fields[opc->var_field];
+-  symbolP = fragP->fr_symbol;
+   subtype = fragP->fr_subtype;
+   r_type = opc->reloc_type;
+ 
+@@ -2867,14 +2862,9 @@
+ 	   fragP->fr_file, fragP->fr_line,
+ 	   bfd_get_reloc_code_name(r_type));
+ 
+-#if 1
+   fixP = fix_new_exp(fragP, fragP->fr_fix - opc->size, opc->size,
+ 		     &fragP->tc_frag_data.exp,
+ 		     fragP->tc_frag_data.pcrel, r_type);
+-#else
+-  fixP = fix_new(fragP, fragP->fr_fix - opc->size, opc->size, symbolP,
+-		 fragP->fr_offset, fragP->tc_frag_data.pcrel, r_type);
+-#endif
+ 
+   /* Revert fix_new brain damage. "dot_value" is the value of PC at
+      the point of the fixup, relative to the frag address.  fix_new()
+@@ -3158,9 +3148,7 @@
+ 			 fragS *fragP)
+ {
+   struct cpool *pool;
+-  addressT address;
+   unsigned int entry;
+-  char *p;
+   char sym_name[20];
+ 
+   /* Did we get rid of the frag altogether? */
+@@ -3168,8 +3156,6 @@
+     return;
+ 
+   pool = fragP->tc_frag_data.pool;
+-  address = fragP->fr_address + fragP->fr_fix;
+-  p = fragP->fr_literal + fragP->fr_fix;
+ 
+   sprintf(sym_name, "$$cp_\002%x", pool->id);
+   symbol_locate(pool->symbol, sym_name, pool->section, fragP->fr_fix, fragP);
+@@ -3211,7 +3197,6 @@
+ {
+   struct cpool *pool;
+   unsigned int max_size;
+-  char *buf;
+ 
+   pool = find_cpool(now_seg, now_subseg);
+   if (!pool || !pool->symbol || pool->next_free_entry == 0)
+@@ -3227,7 +3212,6 @@
+      anything up front. */
+   max_size = pool->next_free_entry * 4 + 2;
+   frag_grow(max_size);
+-  buf = frag_more(0);
+ 
+   frag_now->tc_frag_data.relaxer = &avr32_cpool_relaxer;
+   frag_now->tc_frag_data.pool = pool;
