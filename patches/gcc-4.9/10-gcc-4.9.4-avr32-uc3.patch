@@ -113,7 +113,7 @@
  	extra_parts="$extra_parts crtbeginS.o crtendS.o crti.o crtn.o crtlibid.o"
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
-@@ -0,0 +1,5223 @@
+@@ -0,0 +1,5240 @@
 +;;   AVR32 machine description file.
 +;;   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +;;
@@ -2513,6 +2513,23 @@
 +;;-----------------------------------------------------------------------------
 +;; Compare reg0 with reg1 or an immediate value.
 +;;=============================================================================
++
++;; GCC 4.9 expands a branch through cbranch. The compare libcall
++;; fallback compares its own result the same way and recurses.
++(define_expand "cbranch<mode>4"
++  [(set (pc)
++	(if_then_else
++	  (match_operator:CC 0 "avr32_comparison_operator"
++	    [(match_operand:CMP 1 "register_operand" "")
++	     (match_operand:CMP 2 "<CMP:cmp_predicate>" "")])
++	  (label_ref (match_operand 3 "" ""))
++	  (pc)))]
++  ""
++{
++  emit_insn (gen_cmp<mode> (operands[1], operands[2]));
++  operands[1] = cc0_rtx;
++  operands[2] = const0_rtx;
++})
 +
 +(define_expand "cmp<mode>"
 +  [(set (cc0)
