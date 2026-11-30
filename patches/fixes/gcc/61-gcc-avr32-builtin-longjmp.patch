@@ -1,0 +1,47 @@
+--- a/gcc/config/avr32/avr32.md
++++ b/gcc/config/avr32/avr32.md
+@@ -1,2 +1,3 @@
+    (VUNSPEC_NOP3		       35)
++   (VUNSPEC_BUILTIN_LONGJMP       36)
+    ])
+@@ -1,9 +1,40 @@
+   [(set_attr "length" "2,4,8")
+    (set_attr "type" "call,call,call")
+    (set_attr "cc" "none,none,clobber")])
++
++;; __builtin_longjmp. Kept as one insn so reorg cannot tear the transfer
++;; into a note final_scan_insn rejects. The buffer is the one written by
++;; expand_builtin_setjmp_setup: frame pointer, label, stack pointer.
++(define_expand "builtin_longjmp"
++  [(match_operand 0 "" "")]
++  ""
++  "
++{
++  rtx buf = operands[0];
++  if (REG_P (buf)
++      && REGNO (buf) < FIRST_PSEUDO_REGISTER
++      && (REGNO (buf) == 7 || REGNO (buf) == 8))
++    buf = copy_to_mode_reg (Pmode, buf);
++  emit_jump_insn (gen_builtin_longjmp_insn (buf));
++  DONE;
++}")
++
++(define_insn "builtin_longjmp_insn"
++  [(set (pc)
++	(unspec_volatile [(match_operand:SI 0 "register_operand" "r")]
++			 VUNSPEC_BUILTIN_LONGJMP))
++   (clobber (reg:SI 8))
++   (clobber (reg:SI 7))
++   (clobber (reg:SI 13))]
++  "!REG_P (operands[0]) || REGNO (operands[0]) >= FIRST_PSEUDO_REGISTER || (REGNO (operands[0]) != 7 && REGNO (operands[0]) != 8)"
++  "ld.w\tr8, %0[0x4]\;ld.w\tr7, %0[0x0]\;ld.w\tsp, %0[0x8]\;mov\tpc, r8"
++  [(set_attr "length" "16")
++   (set_attr "type" "call")
++   (set_attr "cc" "none")])
++
+ 
+ 
+ 
+ ;;=============================================================================
+ ;; casesi and tablejump
+ ;;=============================================================================

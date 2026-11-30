@@ -1,13 +1,21 @@
 #!/bin/bash
 # Compile the codegen corpus and check properties of the AVR32 objects.
-# ORACLE_RECORD=1 writes oracle/baseline. Otherwise a missing baseline records
-# once, and an existing baseline is compared.
+# ORACLE_PROFILE=official checks the published 3.4.3.820 image.
+# ORACLE_PROFILE=fixes checks the 4.4.7-fixes image, including the two
+# repairs, and uses oracle/baseline-fixes.
+# ORACLE_RECORD=1 writes that profile's baseline. A missing baseline records
+# once; an existing baseline is compared.
 set -euo pipefail
 
 root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 src=${root}/src
 out=${root}/out
-base=${root}/baseline
+profile=${ORACLE_PROFILE:-official}
+case "${profile}" in
+    official) base=${root}/baseline ;;
+    fixes) base=${root}/baseline-fixes ;;
+    *) echo "oracle: unknown ORACLE_PROFILE ${profile}" >&2; exit 1 ;;
+esac
 mkdir -p "${out}"
 
 record=0
@@ -161,9 +169,16 @@ for march in "${arches[@]}"; do
             record_one "${march}" "${opt}" "${src}/${unit}" ""
         done
         record_one "${march}" "${opt}" "${src}/throw.cpp" "" -fexceptions
+        if [[ ${profile} == fixes ]]; then
+            record_one "${march}" "${opt}" "${src}/rmw_abs.c" ""
+        fi
     done
-    # GCC 4.4.7 ICEs on this builtin once the jump is optimized.
+    # The unpatched compiler ICEs on this builtin once the jump is optimized.
     record_one "${march}" O0 "${src}/setjmp.c" ""
+    if [[ ${profile} == fixes ]]; then
+        record_one "${march}" O2 "${src}/setjmp.c" ""
+        record_one "${march}" Os "${src}/setjmp.c" ""
+    fi
 done
 
 # Hard float is not a shipped multilib. Record it separately from the
@@ -313,6 +328,21 @@ else
     avr32-nm "${libgcc}" > "${out}/libgcc.nm"
     grep -q '__avr32_f64_add' "${out}/libgcc.nm" || note "libgcc is missing __avr32_f64_add"
     grep -q '__avr32_f32_add' "${out}/libgcc.nm" || note "libgcc is missing __avr32_f32_add"
+fi
+
+if [[ ${profile} == fixes ]]; then
+    for march in "${arches[@]}"; do
+        for opt in O0 O2 Os; do
+            dis=${out}/${march}-${opt}-setjmp.dis
+            if ! grep -q $'\tmov\tpc,' "${dis}"; then
+                note "${dis} longjmp does not transfer with mov pc"
+            fi
+            dis=${out}/${march}-${opt}-rmw_abs.dis
+            if ! grep -Eq $'\tmems[[:space:]]+4[, ]' "${dis}"; then
+                note "${dis} absolute mems is not mems 4"
+            fi
+        done
+    done
 fi
 
 if [[ ${problems} -ne 0 ]]; then

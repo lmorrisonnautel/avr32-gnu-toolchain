@@ -1,0 +1,55 @@
+# syntax=docker/dockerfile:1
+
+# Same three stages as the official image. Extra GCC patches are applied
+# after the Atmel series. This image is published as 4.4.7-fixes, never as
+# 3.4.3.820 or official.
+FROM debian:bookworm-slim AS sources
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /sources
+COPY sources.list /sources/sources.list
+COPY scripts/download-sources.sh /sources/download-sources.sh
+RUN chmod +x /sources/download-sources.sh && /sources/download-sources.sh
+
+FROM debian/eol:jessie AS build
+ENV DEBIAN_FRONTEND=noninteractive
+RUN printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99no-check-valid-until \
+    && apt-get update \
+    && apt-get install -y --force-yes \
+        build-essential \
+        perl \
+        m4 \
+        gawk \
+        bison \
+        flex \
+        help2man \
+        zlib1g-dev \
+        patch \
+        bzip2 \
+        xz-utils \
+        file \
+        unzip \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=sources /sources /sources
+COPY scripts/build-toolchain.sh /sources/build-toolchain.sh
+COPY scripts/with-extra-patches.sh /sources/with-extra-patches.sh
+COPY patches/fixes /sources/extra-patches
+RUN chmod +x /sources/with-extra-patches.sh && /sources/with-extra-patches.sh
+
+FROM debian:bookworm-slim
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends make libstdc++6 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /opt/avr32 /opt/avr32
+ENV PATH="/opt/avr32/bin:${PATH}"
+WORKDIR /src
+COPY scripts/smoke.sh /tmp/smoke.sh
+RUN chmod +x /tmp/smoke.sh && /tmp/smoke.sh && rm -f /tmp/smoke.sh
+LABEL org.opencontainers.image.title="AVR32 GNU toolchain 4.4.7-fixes" \
+      org.opencontainers.image.description="Atmel AVR32 3.4.3.820 plus constant mems and builtin longjmp fixes" \
+      org.opencontainers.image.source="https://github.com/lmorrisonnautel/avr32-gnu-toolchain" \
+      org.opencontainers.image.licenses="MIT"
+CMD ["avr32-gcc", "--version"]

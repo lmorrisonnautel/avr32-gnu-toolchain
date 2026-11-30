@@ -1,0 +1,35 @@
+--- a/gcc/config/avr32/avr32.c
++++ b/gcc/config/avr32/avr32.c
+@@ -1,7 +1,28 @@
+ 			arg0 = CALL_EXPR_ARG (exp,0);
+ 			arg1 = CALL_EXPR_ARG (exp,1);
+-         op0 = expand_expr (arg0, NULL_RTX, VOIDmode, 0);
+-         if ( GET_CODE (op0) == SYMBOL_REF )
+-           // This symbol must be RMW addressable
+-           SYMBOL_REF_FLAGS (op0) |= (1 << SYMBOL_FLAG_RMW_ADDR_SHIFT);
++         {
++           tree addr = arg0;
++           while (TREE_CODE (addr) == NOP_EXPR
++                  || TREE_CODE (addr) == CONVERT_EXPR
++                  || TREE_CODE (addr) == NON_LVALUE_EXPR)
++             addr = TREE_OPERAND (addr, 0);
++           if (TREE_CODE (addr) == INTEGER_CST)
++             op0 = GEN_INT (TREE_INT_CST_LOW (addr));
++           else
++             {
++               op0 = expand_expr (arg0, NULL_RTX, VOIDmode, 0);
++               if (GET_CODE (op0) == SYMBOL_REF)
++                 SYMBOL_REF_FLAGS (op0) |= (1 << SYMBOL_FLAG_RMW_ADDR_SHIFT);
++             }
++         }
++         /* mems encodes a word-aligned Ks15<<2 address, -65536..65532. */
++         if (CONST_INT_P (op0))
++           {
++             HOST_WIDE_INT mems_addr = INTVAL (op0);
++             if ((mems_addr & 3) != 0 || mems_addr < -65536 || mems_addr > 65532)
++               {
++                 error ("Parameter 1 to __builtin_mem(s/c/t) must be a Ks15<<2 address or a rmw addressable symbol.");
++                 return const0_rtx;
++               }
++           }
+          op0 = gen_rtx_MEM(SImode, op0);
