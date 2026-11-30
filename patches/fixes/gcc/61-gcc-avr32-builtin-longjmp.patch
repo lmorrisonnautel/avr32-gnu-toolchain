@@ -4,7 +4,7 @@
     (VUNSPEC_NOP3		       35)
 +   (VUNSPEC_BUILTIN_LONGJMP       36)
     ])
-@@ -9000,9 +9000,40 @@
+@@ -9000,9 +9000,41 @@
    [(set_attr "length" "2,4,8")
     (set_attr "type" "call,call,call")
     (set_attr "cc" "none,none,clobber")])
@@ -23,6 +23,7 @@
 +      && (REGNO (buf) == 7 || REGNO (buf) == 8))
 +    buf = copy_to_mode_reg (Pmode, buf);
 +  emit_jump_insn (gen_builtin_longjmp_insn (buf));
++  emit_barrier ();
 +  DONE;
 +}")
 +
