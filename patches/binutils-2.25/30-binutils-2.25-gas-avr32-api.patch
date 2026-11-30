@@ -1,0 +1,32 @@
+# Match the gas 2.25 fixup hooks.
+# read.c passes a reloc to TC_CONS_FIX_NEW, and write.c calls md_apply_fix.
+--- a/gas/config/tc-avr32.h
++++ b/gas/config/tc-avr32.h
+@@ -78,7 +78,7 @@
+ 
+ /* You may define this macro to generate a fixup for a data
+    allocation pseudo-op.  */
+-#define TC_CONS_FIX_NEW(FRAG, OFF, LEN, EXP)	\
++#define TC_CONS_FIX_NEW(FRAG, OFF, LEN, EXP, RELOC)	\
+   avr32_cons_fix_new(FRAG, OFF, LEN, EXP)
+ void avr32_cons_fix_new (fragS *, int, int, expressionS *);
+ 
+--- a/gas/config/tc-avr32.c
++++ b/gas/config/tc-avr32.c
+@@ -4427,6 +4427,16 @@
+ }
+ #endif
+ 
++/* Binutils 2.25 always calls md_apply_fix. The Atmel port applies fixups
++   in avr32_process_fixup and compiles md_apply_fix3 out, so this entry
++   point stays empty.  */
++void
++md_apply_fix (fixS *fixP ATTRIBUTE_UNUSED,
++	      valueT *valP ATTRIBUTE_UNUSED,
++	      segT seg ATTRIBUTE_UNUSED)
++{
++}
++
+ arelent *
+ tc_gen_reloc (asection *section ATTRIBUTE_UNUSED,
+ 	      fixS *fixp)
