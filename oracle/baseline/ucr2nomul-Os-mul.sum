@@ -1,0 +1,5 @@
+mul_ints add
+mul_ints mcall
+mul_ints mov
+mul_ints popm
+mul_ints pushm

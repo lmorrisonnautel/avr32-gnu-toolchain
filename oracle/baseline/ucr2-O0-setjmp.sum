@@ -1,0 +1,8 @@
+jump brne
+jump cp.w
+jump ld.w
+jump mov
+jump popm
+jump pushm
+jump st.w
+jump sub

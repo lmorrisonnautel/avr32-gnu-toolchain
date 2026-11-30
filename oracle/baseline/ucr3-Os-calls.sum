@@ -1,0 +1,11 @@
+leaf_add add
+leaf_add lddsp
+leaf_add retal
+leaf_add stdsp
+leaf_add sub
+many add
+many lddsp
+many lsl
+many retal
+many stdsp
+many sub

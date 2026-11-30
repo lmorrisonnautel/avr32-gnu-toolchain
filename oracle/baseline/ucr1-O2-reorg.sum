@@ -1,0 +1,8 @@
+reorg_mix add
+reorg_mix brle
+reorg_mix cp.w
+reorg_mix cpc
+reorg_mix lddsp
+reorg_mix retal
+reorg_mix stdsp
+reorg_mix sub

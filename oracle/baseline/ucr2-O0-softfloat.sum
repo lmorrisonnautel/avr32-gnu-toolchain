@@ -1,0 +1,16 @@
+addd add
+addd ld.d
+addd ldm
+addd mcall
+addd mov
+addd pushm
+addd st.d
+addd sub
+addf add
+addf ld.w
+addf ldm
+addf mcall
+addf mov
+addf pushm
+addf st.w
+addf sub

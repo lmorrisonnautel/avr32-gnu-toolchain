@@ -1,0 +1,7 @@
+divll add
+divll mcall
+divll popm
+divll pushm
+shrll lsr
+shrll or
+shrll retal
