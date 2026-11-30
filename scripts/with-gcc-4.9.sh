@@ -63,7 +63,7 @@ awk '
       print "set -e"
       print "if [[ ${bootstrap_status} -ne 0 ]]; then"
       print "  echo \"==== avr32/libgcc exception probe ====\""
-      print "  sed -n '/setjmp\\/longjmp exceptions/,/result:/p' avr32/libgcc/config.log | head -n 80 || true"
+      print "  sed -n \"/setjmp.longjmp exceptions/,/result:/p\" avr32/libgcc/config.log | head -n 80 || true"
       print "  echo \"==== avr32/libgcc compiler crashes ====\""
       print "  grep -n -E -C 4 \"internal compiler error|Segmentation fault\" avr32/libgcc/config.log | head -n 80 || true"
       print "  exit ${bootstrap_status}"
