@@ -10449,7 +10449,7 @@
 +avr32_rtx_costs (rtx x, int code, int outer_code, int opno ATTRIBUTE_UNUSED,
 +		 int *total, bool speed ATTRIBUTE_UNUSED)
 +{
-+  *total = avr32_rtx_costs_1 (x, (enum rtx_code) code, outer_code);
++  *total = avr32_rtx_costs_1 (x, (enum rtx_code) code, (enum rtx_code) outer_code);
 +  return true;
 +}
 +
@@ -12608,7 +12608,7 @@
 +
 +rtx
 +avr32_gen_load_multiple (rtx * regs, int count, rtx from,
-+			 int write_back, int in_struct_p, int scalar_p)
++			 int write_back, int in_struct_p ATTRIBUTE_UNUSED, int scalar_p ATTRIBUTE_UNUSED)
 +{
 +
 +  rtx result;
@@ -12641,7 +12641,7 @@
 +
 +rtx
 +avr32_gen_store_multiple (rtx * regs, int count, rtx to,
-+			  int in_struct_p, int scalar_p)
++			  int in_struct_p ATTRIBUTE_UNUSED, int scalar_p ATTRIBUTE_UNUSED)
 +{
 +  rtx result;
 +  int i = 0, j;
