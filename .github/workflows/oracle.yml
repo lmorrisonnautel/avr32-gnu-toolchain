@@ -1,0 +1,41 @@
+name: Codegen oracle
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "oracle/**"
+      - ".github/workflows/oracle.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull the 4.4.7 image
+        run: docker pull ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3.820
+
+      - name: Compile the corpus
+        run: |
+          docker run --rm \
+            -v "${PWD}/oracle:/oracle" \
+            -w /oracle \
+            -e ORACLE_RECORD \
+            --entrypoint /bin/bash \
+            ghcr.io/lmorrisonnautel/avr32-gnu-toolchain:3.4.3.820 \
+            /oracle/check.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oracle-output
+          path: |
+            oracle/baseline
+            oracle/out
+          if-no-files-found: ignore
