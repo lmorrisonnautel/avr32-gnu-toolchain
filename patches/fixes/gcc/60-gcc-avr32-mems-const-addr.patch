@@ -1,6 +1,6 @@
 --- a/gcc/config/avr32/avr32.c
 +++ b/gcc/config/avr32/avr32.c
-@@ -1,7 +1,28 @@
+@@ -1,7 +1,38 @@
  			arg0 = CALL_EXPR_ARG (exp,0);
  			arg1 = CALL_EXPR_ARG (exp,1);
 -         op0 = expand_expr (arg0, NULL_RTX, VOIDmode, 0);
@@ -22,7 +22,9 @@
 +                 SYMBOL_REF_FLAGS (op0) |= (1 << SYMBOL_FLAG_RMW_ADDR_SHIFT);
 +             }
 +         }
-+         /* mems encodes a word-aligned Ks15<<2 address, -65536..65532. */
++         /* mems encodes a word-aligned Ks15<<2 address, -65536..65532.
++            A constant is not a legitimate MEM address, so emit the
++            immediate form before reload can pull it into a register. */
 +         if (CONST_INT_P (op0))
 +           {
 +             HOST_WIDE_INT mems_addr = INTVAL (op0);
@@ -31,5 +33,13 @@
 +                 error ("Parameter 1 to __builtin_mem(s/c/t) must be a Ks15<<2 address or a rmw addressable symbol.");
 +                 return const0_rtx;
 +               }
++             op1 = expand_expr (arg1, NULL_RTX, VOIDmode, 0);
++             if (!CONST_INT_P (op1) || INTVAL (op1) > 31 || INTVAL (op1) < 0)
++               {
++                 error ("Parameter 2 to __builtin_mem(s/c/t) must be a constant between 0 and 31.");
++                 return const0_rtx;
++               }
++             emit_insn (gen_avr32_mems_const (op0, op1));
++             return const0_rtx;
 +           }
           op0 = gen_rtx_MEM(SImode, op0);
