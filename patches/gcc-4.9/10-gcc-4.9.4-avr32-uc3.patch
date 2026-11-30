@@ -18370,6 +18370,41 @@
 +
 +MULTILIB_EXTRA_OPTS = msoft-float
 --- /dev/null
++++ b/gcc/common/config/avr32/avr32-common.c
+@@ -0,0 +1,32 @@
++/* Common hooks for AVR32.
++
++   This file is part of GCC.
++
++   GCC is free software; you can redistribute it and/or modify
++   it under the terms of the GNU General Public License as published by
++   the Free Software Foundation; either version 3, or (at your option)
++   any later version.
++
++   GCC is distributed in the hope that it will be useful,
++   but WITHOUT ANY WARRANTY; without even the implied warranty of
++   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++   GNU General Public License for more details.
++
++   You should have received a copy of the GNU General Public License
++   along with GCC; see the file COPYING3.  If not see
++   <http://www.gnu.org/licenses/>.  */
++
++#include "config.h"
++#include "system.h"
++#include "coretypes.h"
++#include "tm.h"
++#include "common/common-target.h"
++#include "common/common-target-def.h"
++
++/* The UC3 port unwinds through setjmp/longjmp. DWARF2_UNWIND_INFO is 0
++   in avr32.h; name the mechanism here so the driver and the compiler
++   agree. */
++#undef TARGET_EXCEPT_UNWIND_INFO
++#define TARGET_EXCEPT_UNWIND_INFO sjlj_except_unwind_info
++
++struct gcc_targetm_common targetm_common = TARGETM_COMMON_INITIALIZER;
+--- /dev/null
 +++ b/libgcc/config/avr32/t-avr32
 @@ -0,0 +1,101 @@
 +# libgcc multilibs, soft-float helpers, and crti/crtn.
