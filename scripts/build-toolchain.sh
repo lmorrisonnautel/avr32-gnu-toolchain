@@ -267,6 +267,8 @@ CFLAGS="-Os -g0" "${WORK}/gcc-4.4.7/configure" \
     --with-dwarf2 \
     --enable-version-specific-runtime-libs \
     --disable-shared \
+    --with-newlib \
+    --enable-__cxa_atexit \
     --with-pkgversion="${PKGVERSION}" \
     --with-bugurl="${BUGURL}" \
     "${gmp_flags[@]}"
