@@ -6698,7 +6698,7 @@
 +  "frsqrta.s %1, %0")
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.h
-@@ -0,0 +1,3207 @@
+@@ -0,0 +1,3212 @@
 +/*
 +   Definitions of target machine for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -9904,6 +9904,11 @@
 +#define FLOAT_LIB_COMPARE_RETURNS_BOOL(MODE, COMPARISON) \
 +  ((MODE == SFmode) || (MODE == DFmode))
 +
++
++/* UC3 has no transactional memory.  crtbegin's clone registrar is a
++   pair of functions that return immediately when the registry is empty,
++   and nothing on this target fills it.  */
++#define USE_TM_CLONE_REGISTRY 0
 +
 +#endif
 --- /dev/null
