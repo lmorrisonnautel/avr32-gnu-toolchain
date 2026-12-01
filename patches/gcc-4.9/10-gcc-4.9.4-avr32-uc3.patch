@@ -111,6 +111,21 @@
  bfin*-elf*)
  	tmake_file="bfin/t-bfin bfin/t-crtlibid bfin/t-crtstuff t-libgcc-pic t-fdpbit"
  	extra_parts="$extra_parts crtbeginS.o crtendS.o crti.o crtn.o crtlibid.o"
+--- a/gcc/var-tracking.c
++++ b/gcc/var-tracking.c
+@@ -1842,6 +1842,12 @@
+   tree decl = REG_EXPR (loc);
+   HOST_WIDE_INT offset = REG_OFFSET (loc);
+ 
++  /* A tracked value's location can be a hard register that no longer
++     carries REG_EXPR. DECL_UID of a null decl segfaults. Omitting the
++     frame pointer frees r7 and reaches this in DImode libgcc code. */
++  if (!decl)
++    return;
++
+   var_reg_decl_set (set, loc, initialized,
+ 		    dv_from_decl (decl), offset, set_src, INSERT);
+ }
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
 @@ -0,0 +1,5225 @@
