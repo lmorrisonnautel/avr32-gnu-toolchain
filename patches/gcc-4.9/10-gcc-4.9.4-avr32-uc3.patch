@@ -9882,7 +9882,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,9220 @@
+@@ -0,0 +1,9223 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -17544,10 +17544,13 @@
 +{
 +  rtx pat;
 +
-+  if (insn == NULL_RTX || !NONJUMP_INSN_P (insn) || volatile_insn_p (insn))
++  if (insn == NULL_RTX || !NONJUMP_INSN_P (insn))
 +    return 0;
 +  pat = PATTERN (insn);
-+  if (GET_CODE (pat) == ASM_INPUT || GET_CODE (pat) == ASM_OPERANDS)
++  if (pat == NULL_RTX
++      || GET_CODE (pat) == ASM_INPUT
++      || GET_CODE (pat) == ASM_OPERANDS
++      || GET_CODE (pat) == UNSPEC_VOLATILE)
 +    return 0;
 +  if (avr32_rtx_has_mem (pat))
 +    return 0;
