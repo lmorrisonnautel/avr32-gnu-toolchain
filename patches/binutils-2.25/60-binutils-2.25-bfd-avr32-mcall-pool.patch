@@ -3,11 +3,11 @@
 # R_AVR32_9UW_PCREL, each aimed at a word whose relocation is
 # R_AVR32_32. Gas's call and lda.w pseudos use R_AVR32_CPCALL and
 # R_AVR32_9W_CP against R_AVR32_32_CPENT for the same instructions.
-# A word that anything else addresses is left unchanged. An alignment
-# reloc on an already-aligned word is not a use of that word.
+# A word that anything else addresses, including an alignment reloc
+# sitting on that word, is left unchanged.
 --- a/bfd/elf32-avr32.c
 +++ b/bfd/elf32-avr32.c
-@@ -2035,6 +2035,184 @@
+@@ -2035,6 +2035,175 @@
    return TRUE;
  }
  
@@ -138,8 +138,6 @@
 +	    continue;
 +	  if (relocs[j].r_offset == slot)
 +	    {
-+	      if (ELF_R_TYPE(relocs[j].r_info) == R_AVR32_ALIGN)
-+		continue;
 +	      other = TRUE;
 +	      break;
 +	    }
@@ -166,13 +164,6 @@
 +	{
 +	  bfd_vma target;
 +
-+	  if (relocs[j].r_offset == slot
-+	      && ELF_R_TYPE(relocs[j].r_info) == R_AVR32_ALIGN)
-+	    {
-+	      relocs[j].r_info = ELF_R_INFO(ELF_R_SYM(relocs[j].r_info),
-+					    R_AVR32_NONE);
-+	      continue;
-+	    }
 +	  if (!reloc_points_into(abfd, sec, &relocs[j], isymbuf, &target)
 +	      || target != slot)
 +	    continue;
@@ -192,7 +183,7 @@
  static bfd_boolean
  analyze_relocations(struct bfd_link_info *info)
  {
-@@ -2072,6 +2250,8 @@
+@@ -2072,6 +2241,8 @@
  	  qsort(relocs, sec->reloc_count, sizeof(Elf_Internal_Rela),
  		internal_reloc_compare);
  
