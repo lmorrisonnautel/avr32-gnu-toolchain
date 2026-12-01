@@ -4,8 +4,9 @@
 # R_AVR32_32. Gas's call and lda.w pseudos use R_AVR32_CPCALL and
 # R_AVR32_9W_CP against R_AVR32_32_CPENT for the same instructions.
 # A word that anything else addresses is left unchanged. An alignment
-# reloc on the word is the padding in front of it, so it sorts first
-# and the word is still promoted.
+# reloc on a word that only mcalls use is the padding in front of it:
+# it sorts first and the mcalls are still promoted. A load that shares
+# that reloc is left unchanged, so an absolute address keeps its symbol.
 --- a/bfd/elf32-avr32.c
 +++ b/bfd/elf32-avr32.c
 @@ -1698,11 +1698,23 @@
@@ -32,7 +33,7 @@
       same results no matter the host.  */
  
    if (a->r_info != b->r_info)
-@@ -2035,6 +2047,180 @@
+@@ -2035,6 +2047,186 @@
    return TRUE;
  }
  
@@ -150,6 +151,7 @@
 +      bfd_boolean mcall = FALSE;
 +      bfd_boolean lddpc = FALSE;
 +      bfd_boolean other = FALSE;
++      bfd_boolean aligned = FALSE;
 +
 +      if (ELF_R_TYPE(relocs[i].r_info) != R_AVR32_32)
 +	continue;
@@ -167,7 +169,10 @@
 +		 another use. The comparator emits it first so
 +		 its frag ends where the pool word begins. */
 +	      if (ELF_R_TYPE(relocs[j].r_info) == R_AVR32_ALIGN)
-+		continue;
++		{
++		  aligned = TRUE;
++		  continue;
++		}
 +	      other = TRUE;
 +	      break;
 +	    }
@@ -185,7 +190,9 @@
 +	    }
 +	}
 +
-+      if (other || (!mcall && !lddpc))
++      /* A load sharing this reloc stays a plain absolute word so
++	 the address it names stays referenced. */
++      if (other || (!mcall && !lddpc) || (aligned && lddpc))
 +	continue;
 +
 +      relocs[i].r_info = ELF_R_INFO(ELF_R_SYM(relocs[i].r_info),
@@ -213,7 +220,7 @@
  static bfd_boolean
  analyze_relocations(struct bfd_link_info *info)
  {
-@@ -2072,6 +2258,8 @@
+@@ -2072,6 +2264,8 @@
  	  qsort(relocs, sec->reloc_count, sizeof(Elf_Internal_Rela),
  		internal_reloc_compare);
  
