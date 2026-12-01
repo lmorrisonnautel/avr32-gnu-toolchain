@@ -9954,14 +9954,14 @@
 +#define TARGET_TRAMPOLINE_INIT avr32_trampoline_init
 +
 +void
-+avr32_optimization_options (int level, int size)
++avr32_optimization_options (int level ATTRIBUTE_UNUSED,
++			    int size ATTRIBUTE_UNUSED)
 +{
++  /* The linux target sets this. UC3 leaves it at 0. Section
++     anchors and -fomit-frame-pointer are defaults in
++     avr32-common.c, so a user's -fno- form survives. */
 +  if (AVR32_ALWAYS_PIC)
 +    flag_pic = 1;
-+
-+  /* Enable section anchors if optimization is enabled. */
-+  if (level > 0 || size)
-+    flag_section_anchors = 2;
 +}
 +
 +
@@ -18401,7 +18401,7 @@
 +MULTILIB_EXTRA_OPTS = msoft-float
 --- /dev/null
 +++ b/gcc/common/config/avr32/avr32-common.c
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,47 @@
 +/* Common hooks for AVR32.
 +
 +   This file is part of GCC.
@@ -18426,6 +18426,21 @@
 +#include "tm.h"
 +#include "common/common-target.h"
 +#include "common/common-target-def.h"
++#include "opts.h"
++
++/* Defaults that GCC 4.4 applied from target macros and that GCC 4.9
++   applies only from this table. CAN_DEBUG_WITHOUT_FP turned on
++   -fomit-frame-pointer at -O1. OPTIMIZATION_OPTIONS turned on section
++   anchors at -O1, before the user's options were applied. */
++static const struct default_options avr32_option_optimization_table[] =
++  {
++    { OPT_LEVELS_1_PLUS, OPT_fomit_frame_pointer, NULL, 1 },
++    { OPT_LEVELS_1_PLUS, OPT_fsection_anchors, NULL, 1 },
++    { OPT_LEVELS_NONE, 0, NULL, 0 }
++  };
++
++#undef TARGET_OPTION_OPTIMIZATION_TABLE
++#define TARGET_OPTION_OPTIMIZATION_TABLE avr32_option_optimization_table
 +
 +/* The UC3 port unwinds through setjmp/longjmp. DWARF2_UNWIND_INFO is 0
 +   in avr32.h; name the mechanism here so the driver and the compiler
