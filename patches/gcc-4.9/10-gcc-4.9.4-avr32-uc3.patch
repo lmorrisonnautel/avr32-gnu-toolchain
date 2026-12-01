@@ -6698,7 +6698,7 @@
 +  "frsqrta.s %1, %0")
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.h
-@@ -0,0 +1,3201 @@
+@@ -0,0 +1,3207 @@
 +/*
 +   Definitions of target machine for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -9133,6 +9133,12 @@
 +  execution instructions instead of a branch. A value of BRANCH_COST+1 is the default
 +  if the machine does not use cc0, and 1 if it does use cc0.*/
 +#define MAX_CONDITIONAL_EXECUTE 4
++
++/* GCC 4.9 ifcombine merges two nested comparisons into one boolean
++   AND when this is true. That AND is a value, so a predicable sub
++   or add never sees the branch. V2 keeps the branches and the
++   cond-exec pass predicates them. */
++#define LOGICAL_OP_NON_SHORT_CIRCUIT (!TARGET_V2_INSNS)
 +
 +/*
 +Define this macro as a C expression which is nonzero if accessing less
