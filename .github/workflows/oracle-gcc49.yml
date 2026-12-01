@@ -1,0 +1,55 @@
+name: Codegen oracle gcc49
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Docker image gcc49"]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - oracle/**
+      - .github/workflows/oracle-gcc49.yml
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Pull the gcc-4.9 image
+        run: |
+          image="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]'):gcc-4.9"
+          for _ in $(seq 1 50); do
+            docker pull "${image}" && exit 0
+            sleep 30
+          done
+          exit 1
+
+      - name: Compile the corpus
+        run: |
+          image="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]'):gcc-4.9"
+          docker run --rm \
+            -v "${PWD}/oracle:/oracle" \
+            -w /oracle \
+            -e ORACLE_PROFILE=gcc49 \
+            -e ORACLE_RECORD \
+            --entrypoint /bin/bash \
+            "${image}" \
+            /oracle/check.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oracle-gcc49-output
+          path: |
+            oracle/baseline-gcc49
+            oracle/out
+          if-no-files-found: ignore

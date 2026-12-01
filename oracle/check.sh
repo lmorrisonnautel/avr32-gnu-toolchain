@@ -3,8 +3,12 @@
 # ORACLE_PROFILE=official checks the published 3.4.3.820 image.
 # ORACLE_PROFILE=fixes checks the 4.4.7-fixes image, including the constant
 # mems repair, and uses oracle/baseline-fixes.
+# ORACLE_PROFILE=gcc49 checks the GCC 4.9.4 image: the same UC3 contract,
+# the absolute mems repair, a C++11 language link, and one SJLJ throw.
+# Its mnemonic baseline is oracle/baseline-gcc49, recorded only when
+# ORACLE_RECORD=1. A missing baseline does not compare summaries with GCC 4.4.7.
 # ORACLE_RECORD=1 writes that profile's baseline. A missing baseline records
-# once; an existing baseline is compared.
+# once for official and fixes; an existing baseline is compared.
 set -euo pipefail
 
 root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
@@ -14,13 +18,17 @@ profile=${ORACLE_PROFILE:-official}
 case "${profile}" in
     official) base=${root}/baseline ;;
     fixes) base=${root}/baseline-fixes ;;
+    gcc49) base=${root}/baseline-gcc49 ;;
     *) echo "oracle: unknown ORACLE_PROFILE ${profile}" >&2; exit 1 ;;
 esac
 mkdir -p "${out}"
 
 record=0
 problems=0
-if [[ "${ORACLE_RECORD:-}" == 1 || ! -f ${base}/MANIFEST ]]; then
+if [[ "${ORACLE_RECORD:-}" == 1 ]]; then
+    record=1
+    mkdir -p "${base}"
+elif [[ ! -f ${base}/MANIFEST && ${profile} != gcc49 ]]; then
     record=1
     mkdir -p "${base}"
 fi
@@ -169,7 +177,7 @@ for march in "${arches[@]}"; do
             record_one "${march}" "${opt}" "${src}/${unit}" ""
         done
         record_one "${march}" "${opt}" "${src}/throw.cpp" "" -fexceptions
-        if [[ ${profile} == fixes ]]; then
+        if [[ ${profile} == fixes || ${profile} == gcc49 ]]; then
             record_one "${march}" "${opt}" "${src}/rmw_abs.c" ""
         fi
     done
@@ -326,7 +334,7 @@ else
     grep -q '__avr32_f32_add' "${out}/libgcc.nm" || note "libgcc is missing __avr32_f32_add"
 fi
 
-if [[ ${profile} == fixes ]]; then
+if [[ ${profile} == fixes || ${profile} == gcc49 ]]; then
     for march in "${arches[@]}"; do
         for opt in O0 O2 Os; do
             dis=${out}/${march}-${opt}-rmw_abs.dis
@@ -334,6 +342,26 @@ if [[ ${profile} == fixes ]]; then
                 note "${dis} absolute mems is not mems 4"
             fi
         done
+    done
+fi
+
+if [[ ${profile} == gcc49 ]]; then
+    for opt in O2 Os; do
+        if ! avr32-g++ -std=c++11 -fno-exceptions -fno-rtti -mpart=uc3a0512 -"${opt}" \
+            "${src}/cxx11.cpp" -o "${out}/cxx11-${opt}.elf"; then
+            note "C++11 language probe failed to link at -${opt}"
+        fi
+        if ! avr32-g++ -std=c++11 -fexceptions -mpart=uc3a0512 -"${opt}" \
+            "${src}/sjlj.cpp" -o "${out}/sjlj-${opt}.elf"; then
+            note "SJLJ probe failed to link at -${opt}"
+            continue
+        fi
+        if ! avr32-nm "${out}/sjlj-${opt}.elf" | grep -q '__gxx_personality_sj0'; then
+            note "SJLJ probe at -${opt} is not using the setjmp/longjmp personality"
+        fi
+        if avr32-nm "${out}/sjlj-${opt}.elf" | grep -q '__gxx_personality_v0'; then
+            note "SJLJ probe at -${opt} uses DWARF personality __gxx_personality_v0"
+        fi
     done
 fi
 
@@ -353,10 +381,19 @@ if [[ ${record} -eq 1 ]]; then
     exit 0
 fi
 
+if [[ ${profile} == gcc49 && ! -f ${base}/MANIFEST ]]; then
+    echo "oracle: UC3 checks passed; gcc-4.9 has no mnemonic baseline yet"
+    exit 0
+fi
+
 for name in "${names[@]}"; do
     [[ -f ${base}/${name}.sum ]] || fail "missing baseline ${name}.sum"
     if ! diff -u "${base}/${name}.sum" "${out}/${name}.sum"; then
         fail "mnemonic summary changed for ${name}"
     fi
 done
-echo "oracle: ${#names[@]} summaries match the 4.4.7 baseline"
+if [[ ${profile} == gcc49 ]]; then
+    echo "oracle: ${#names[@]} summaries match the gcc-4.9 baseline"
+else
+    echo "oracle: ${#names[@]} summaries match the 4.4.7 baseline"
+fi
