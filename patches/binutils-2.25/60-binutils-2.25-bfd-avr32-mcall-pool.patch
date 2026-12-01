@@ -1,0 +1,169 @@
+# Treat a compiler mcall of an absolute pool word as a relaxable call.
+# GCC emits mcall with R_AVR32_18W_PCREL aimed at a word whose
+# relocation is R_AVR32_32 to the callee. Gas's call pseudo uses
+# R_AVR32_CPCALL and R_AVR32_32_CPENT for the same instruction and
+# word, which this relaxer already rewrites to rcall and then drops.
+# A word that anything else addresses is left unchanged.
+--- a/bfd/elf32-avr32.c
++++ b/bfd/elf32-avr32.c
+@@ -2035,6 +2035,151 @@
+   return TRUE;
+ }
+ 
++/* NOPIC mcall: opcode 0xf01f0000, base register PC. */
++#define AVR32_NOPIC_MCALL_OPCODE 0xf01f0000
++#define AVR32_NOPIC_MCALL_MASK   0xffff0000
++
++/* Return the in-section byte offset this reloc names, if it names one. */
++static bfd_boolean
++reloc_points_into(bfd *abfd, asection *sec, const Elf_Internal_Rela *rel,
++		  Elf_Internal_Sym *isymbuf, bfd_vma *offset)
++{
++  Elf_Internal_Shdr *symtab_hdr;
++  unsigned long r_symndx;
++  asection *sym_sec;
++  bfd_vma sym_value;
++
++  symtab_hdr = &elf_tdata(abfd)->symtab_hdr;
++  r_symndx = ELF_R_SYM(rel->r_info);
++
++  if (r_symndx < symtab_hdr->sh_info)
++    {
++      Elf_Internal_Sym *isym;
++
++      if (!isymbuf)
++	return FALSE;
++      isym = &isymbuf[r_symndx];
++      if (isym->st_shndx == SHN_UNDEF
++	  || isym->st_shndx >= SHN_LORESERVE)
++	return FALSE;
++      sym_sec = bfd_section_from_elf_index(abfd, isym->st_shndx);
++      sym_value = isym->st_value;
++    }
++  else
++    {
++      struct elf_link_hash_entry *h;
++
++      h = elf_sym_hashes(abfd)[r_symndx - symtab_hdr->sh_info];
++      if (!h)
++	return FALSE;
++      while (h->root.type == bfd_link_hash_indirect
++	     || h->root.type == bfd_link_hash_warning)
++	h = (struct elf_link_hash_entry *)h->root.u.i.link;
++      if (h->root.type != bfd_link_hash_defined
++	  && h->root.type != bfd_link_hash_defweak)
++	return FALSE;
++      sym_sec = h->root.u.def.section;
++      sym_value = h->root.u.def.value;
++    }
++
++  if (sym_sec != sec)
++    return FALSE;
++  *offset = sym_value + rel->r_addend;
++  return TRUE;
++}
++
++/* True when REL sits on a pc-relative mcall, the form GCC prints for
++   a call through a constant-pool word. */
++static bfd_boolean
++nopic_mcall_at(bfd *abfd, asection *sec, bfd_byte *contents,
++	       const Elf_Internal_Rela *rel)
++{
++  bfd_size_type limit;
++  unsigned int insn;
++
++  if (ELF_R_TYPE(rel->r_info) != R_AVR32_18W_PCREL)
++    return FALSE;
++  limit = bfd_get_section_limit(abfd, sec);
++  if (rel->r_offset > limit || limit - rel->r_offset < 4)
++    return FALSE;
++  insn = bfd_get_32(abfd, contents + rel->r_offset);
++  return (insn & AVR32_NOPIC_MCALL_MASK) == AVR32_NOPIC_MCALL_OPCODE;
++}
++
++/* Rewrite GCC's mcall-plus-absolute-word into the call-pseudo relocs
++   the relaxer already understands. Shared words stay put. */
++static void
++promote_gcc_mcall_pools(bfd *abfd, asection *sec, Elf_Internal_Rela *relocs,
++			struct bfd_link_info *info)
++{
++  Elf_Internal_Sym *isymbuf;
++  bfd_byte *contents;
++  unsigned int i, j;
++
++  isymbuf = retrieve_local_syms(abfd, info->keep_memory);
++  contents = retrieve_contents(abfd, sec, info->keep_memory);
++  if (!contents)
++    {
++      release_local_syms(abfd, isymbuf);
++      return;
++    }
++
++  for (i = 0; i < sec->reloc_count; i++)
++    {
++      bfd_vma slot;
++      bfd_boolean mcall = FALSE;
++      bfd_boolean other = FALSE;
++
++      if (ELF_R_TYPE(relocs[i].r_info) != R_AVR32_32)
++	continue;
++      slot = relocs[i].r_offset;
++
++      for (j = 0; j < sec->reloc_count; j++)
++	{
++	  bfd_vma target;
++
++	  if (j == i)
++	    continue;
++	  if (relocs[j].r_offset == slot)
++	    {
++	      other = TRUE;
++	      break;
++	    }
++	  if (!reloc_points_into(abfd, sec, &relocs[j], isymbuf, &target)
++	      || target != slot)
++	    continue;
++	  if (nopic_mcall_at(abfd, sec, contents, &relocs[j]))
++	    mcall = TRUE;
++	  else
++	    {
++	      other = TRUE;
++	      break;
++	    }
++	}
++
++      if (!mcall || other)
++	continue;
++
++      relocs[i].r_info = ELF_R_INFO(ELF_R_SYM(relocs[i].r_info),
++				    R_AVR32_32_CPENT);
++      for (j = 0; j < sec->reloc_count; j++)
++	{
++	  bfd_vma target;
++
++	  if (!nopic_mcall_at(abfd, sec, contents, &relocs[j]))
++	    continue;
++	  if (!reloc_points_into(abfd, sec, &relocs[j], isymbuf, &target)
++	      || target != slot)
++	    continue;
++	  relocs[j].r_info = ELF_R_INFO(ELF_R_SYM(relocs[j].r_info),
++					R_AVR32_CPCALL);
++	}
++    }
++
++  release_contents(sec, contents);
++  release_local_syms(abfd, isymbuf);
++}
++
+ static bfd_boolean
+ analyze_relocations(struct bfd_link_info *info)
+ {
+@@ -2072,6 +2217,8 @@
+ 	  qsort(relocs, sec->reloc_count, sizeof(Elf_Internal_Rela),
+ 		internal_reloc_compare);
+ 
++	  promote_gcc_mcall_pools(abfd, sec, relocs, info);
++
+ 	  for (i = 0; i < sec->reloc_count; i++)
+ 	    {
+ 	      enum relax_state_id state;
