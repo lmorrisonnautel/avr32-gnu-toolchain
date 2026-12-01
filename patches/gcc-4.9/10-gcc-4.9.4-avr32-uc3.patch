@@ -113,7 +113,7 @@
  	extra_parts="$extra_parts crtbeginS.o crtendS.o crti.o crtn.o crtlibid.o"
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
-@@ -0,0 +1,5245 @@
+@@ -0,0 +1,5247 @@
 +;;   AVR32 machine description file.
 +;;   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +;;
@@ -3322,7 +3322,8 @@
 +  {
 +
 +    /* Check for a flashvault call. */
-+    if (avr32_flashvault_call (SYMBOL_REF_DECL (operands[0])))
++    if (GET_CODE (operands[0]) == SYMBOL_REF
++        && avr32_flashvault_call (SYMBOL_REF_DECL (operands[0])))
 +      {
 +        /* Assembly is already emitted. */
 +        return "";
@@ -3468,7 +3469,8 @@
 +  ""
 +  {
 +    /* Check for a flashvault call. */
-+    if (avr32_flashvault_call (SYMBOL_REF_DECL (operands[1])))
++    if (GET_CODE (operands[1]) == SYMBOL_REF
++        && avr32_flashvault_call (SYMBOL_REF_DECL (operands[1])))
 +      {
 +        /* Assembly is already emitted. */
 +        return "";
