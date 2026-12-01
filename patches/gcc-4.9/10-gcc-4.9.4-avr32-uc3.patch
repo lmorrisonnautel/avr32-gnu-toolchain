@@ -113,7 +113,7 @@
  	extra_parts="$extra_parts crtbeginS.o crtendS.o crti.o crtn.o crtlibid.o"
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
-@@ -0,0 +1,5247 @@
+@@ -0,0 +1,5245 @@
 +;;   AVR32 machine description file.
 +;;   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +;;
@@ -3183,11 +3183,10 @@
 +      FAIL;
 +   }
 +
-+   /* Delete compare instruction as it is merged into this instruction */
-+   remove_insn (get_last_insn_anywhere ());
-+
-+   operands[4] = avr32_compare_op0;
-+   operands[5] = avr32_compare_op1;
++   /* GCC 4.9 prepares this comparison without emitting a cmp insn.
++      Deleting the previous insn removes a basic-block note. */
++   operands[4] = XEXP (operands[1], 0);
++   operands[5] = XEXP (operands[1], 1);
 +   
 +   if ( TARGET_V2_INSNS 
 +        && REG_P(operands[3]) 
@@ -3246,11 +3245,10 @@
 +                            (match_operand:MOVCC 3 "avr32_cond_register_immediate_operand" "")))]
 +  ""
 +  {
-+   /* Delete compare instruction as it is merged into this instruction */
-+   remove_insn (get_last_insn_anywhere ());
-+
-+   operands[4] = avr32_compare_op0;
-+   operands[5] = avr32_compare_op1;
++   /* GCC 4.9 prepares this comparison without emitting a cmp insn.
++      Deleting the previous insn removes a basic-block note. */
++   operands[4] = XEXP (operands[1], 0);
++   operands[5] = XEXP (operands[1], 1);
 +  }
 +  )
 +
