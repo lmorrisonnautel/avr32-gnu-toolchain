@@ -9882,7 +9882,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,8778 @@
+@@ -0,0 +1,9220 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -9923,6 +9923,7 @@
 +#include "context.h"
 +#include "tree-pass.h"
 +#include "df.h"
++#include "recog.h"
 +#include "expr.h"
 +#include "optabs.h"
 +#include "toplev.h"
@@ -17409,12 +17410,453 @@
 +
 +   Do a final pass over the function, just before delayed branch
 +   scheduling.  */
++
++/* GCC 4.9 folds a chain of pre-decrement stores into displacements from
++   the original pointer plus one subtract. Its auto-inc pass runs too late
++   to rebuild st.w --Rp. At -Os that 2-byte store is the smaller form, and
++   this port's cycle penalty for it is not applied. The stack pointer is
++   left alone. */
++
++static int
++avr32_rtx_has_reg (rtx x)
++{
++  int i, j;
++  const char *fmt;
++
++  if (x == NULL_RTX)
++    return 0;
++  if (REG_P (x))
++    return 1;
++  fmt = GET_RTX_FORMAT (GET_CODE (x));
++  for (i = 0; i < GET_RTX_LENGTH (GET_CODE (x)); i++)
++    {
++      if (fmt[i] == 'e')
++	{
++	  if (avr32_rtx_has_reg (XEXP (x, i)))
++	    return 1;
++	}
++      else if (fmt[i] == 'E')
++	for (j = 0; j < XVECLEN (x, i); j++)
++	  if (avr32_rtx_has_reg (XVECEXP (x, i, j)))
++	    return 1;
++    }
++  return 0;
++}
++
++static int
++avr32_rtx_has_mem (rtx x)
++{
++  int i, j;
++  const char *fmt;
++
++  if (x == NULL_RTX)
++    return 0;
++  if (MEM_P (x))
++    return 1;
++  fmt = GET_RTX_FORMAT (GET_CODE (x));
++  for (i = 0; i < GET_RTX_LENGTH (GET_CODE (x)); i++)
++    {
++      if (fmt[i] == 'e')
++	{
++	  if (avr32_rtx_has_mem (XEXP (x, i)))
++	    return 1;
++	}
++      else if (fmt[i] == 'E')
++	for (j = 0; j < XVECLEN (x, i); j++)
++	  if (avr32_rtx_has_mem (XVECEXP (x, i, j)))
++	    return 1;
++    }
++  return 0;
++}
++
++static int
++avr32_predec_add_p (rtx insn, rtx *base, HOST_WIDE_INT *delta)
++{
++  rtx set, src, dest;
++  HOST_WIDE_INT step;
++
++  if (!NONJUMP_INSN_P (insn))
++    return 0;
++  set = single_set (insn);
++  if (set == NULL_RTX)
++    return 0;
++  dest = SET_DEST (set);
++  src = SET_SRC (set);
++  if (!REG_P (dest) || REGNO (dest) >= FIRST_PSEUDO_REGISTER
++      || REGNO (dest) == SP_REGNUM)
++    return 0;
++  if (GET_CODE (src) == PLUS
++      && REG_P (XEXP (src, 0))
++      && REGNO (XEXP (src, 0)) == REGNO (dest)
++      && CONST_INT_P (XEXP (src, 1)))
++    step = INTVAL (XEXP (src, 1));
++  else if (GET_CODE (src) == MINUS
++	   && REG_P (XEXP (src, 0))
++	   && REGNO (XEXP (src, 0)) == REGNO (dest)
++	   && CONST_INT_P (XEXP (src, 1)))
++    step = -INTVAL (XEXP (src, 1));
++  else
++    return 0;
++  if (step >= 0 || (step % 4) != 0)
++    return 0;
++  *base = dest;
++  *delta = step;
++  return 1;
++}
++
++static int
++avr32_predec_store_p (rtx insn, rtx base, HOST_WIDE_INT *disp, rtx *src)
++{
++  rtx set, dest, addr, b;
++  HOST_WIDE_INT d = 0;
++
++  if (!NONJUMP_INSN_P (insn))
++    return 0;
++  set = single_set (insn);
++  if (set == NULL_RTX)
++    return 0;
++  dest = SET_DEST (set);
++  if (!MEM_P (dest) || MEM_VOLATILE_P (dest) || GET_MODE (dest) != SImode)
++    return 0;
++  addr = XEXP (dest, 0);
++  if (REG_P (addr))
++    b = addr;
++  else if (GET_CODE (addr) == PLUS
++	   && REG_P (XEXP (addr, 0))
++	   && CONST_INT_P (XEXP (addr, 1)))
++    {
++      b = XEXP (addr, 0);
++      d = INTVAL (XEXP (addr, 1));
++    }
++  else
++    return 0;
++  if (REGNO (b) != REGNO (base) || (d % 4) != 0)
++    return 0;
++  if (!REG_P (SET_SRC (set)) || REGNO (SET_SRC (set)) == REGNO (base))
++    return 0;
++  *disp = d;
++  *src = SET_SRC (set);
++  return 1;
++}
++
++static int
++avr32_predec_neutral_p (rtx insn, unsigned int regno)
++{
++  rtx pat;
++
++  if (insn == NULL_RTX || !NONJUMP_INSN_P (insn) || volatile_insn_p (insn))
++    return 0;
++  pat = PATTERN (insn);
++  if (GET_CODE (pat) == ASM_INPUT || GET_CODE (pat) == ASM_OPERANDS)
++    return 0;
++  if (avr32_rtx_has_mem (pat))
++    return 0;
++  if (reg_mentioned_p (regno_reg_rtx[regno], pat))
++    return 0;
++  return 1;
++}
++
++static int
++avr32_fold_one_predec (rtx add, rtx base, HOST_WIDE_INT delta)
++{
++  enum { MAXN = 48 };
++  rtx back[MAXN], fwd[MAXN], seq[MAXN];
++  int nback = 0, nfwd = 0, nseq = 0;
++  int earliest = -1, latest = -1;
++  int is_store[MAXN], is_prod[MAXN], nprod_of[MAXN];
++  int prod_of[MAXN][8], order[MAXN];
++  HOST_WIDE_INT disp_of[MAXN];
++  unsigned int mask = 0;
++  int i, n, nstores = 0;
++  rtx cursor;
++
++  cursor = prev_nonnote_insn (add);
++  while (cursor != NULL_RTX && NONJUMP_INSN_P (cursor) && nback < MAXN)
++    {
++      HOST_WIDE_INT disp;
++      rtx src;
++
++      if (avr32_predec_store_p (cursor, base, &disp, &src)
++	  && src != NULL_RTX && (disp % 4) == 0)
++	{
++	  back[nback] = cursor;
++	  earliest = nback;
++	  nback++;
++	}
++      else if (avr32_predec_neutral_p (cursor, REGNO (base)))
++	back[nback++] = cursor;
++      else
++	break;
++      cursor = prev_nonnote_insn (cursor);
++    }
++
++  cursor = next_nonnote_insn (add);
++  while (cursor != NULL_RTX && NONJUMP_INSN_P (cursor) && nfwd < MAXN)
++    {
++      HOST_WIDE_INT disp;
++      rtx src;
++
++      if (avr32_predec_store_p (cursor, base, &disp, &src)
++	  && src != NULL_RTX && (disp % 4) == 0)
++	{
++	  fwd[nfwd] = cursor;
++	  latest = nfwd;
++	  nfwd++;
++	}
++      else if (avr32_predec_neutral_p (cursor, REGNO (base)))
++	fwd[nfwd++] = cursor;
++      else
++	break;
++      cursor = next_nonnote_insn (cursor);
++    }
++
++  if (earliest < 0 && latest < 0)
++    return 0;
++  for (i = earliest; i >= 0; i--)
++    seq[nseq++] = back[i];
++  seq[nseq++] = add;
++  for (i = 0; i <= latest; i++)
++    seq[nseq++] = fwd[i];
++
++  n = (int) (-delta / 4);
++  if (n < 1 || n > 31)
++    return 0;
++
++  {
++    HOST_WIDE_INT running = 0;
++
++    for (i = 0; i < nseq; i++)
++      {
++	HOST_WIDE_INT disp, abs_off;
++	rtx src;
++	int slot;
++
++	is_store[i] = 0;
++	is_prod[i] = 0;
++	nprod_of[i] = 0;
++	disp_of[i] = 0;
++	if (seq[i] == add)
++	  {
++	    running += delta;
++	    continue;
++	  }
++	if (!avr32_predec_store_p (seq[i], base, &disp, &src)
++	    || REGNO (src) >= FIRST_PSEUDO_REGISTER)
++	  continue;
++	abs_off = running + disp;
++	if (abs_off >= 0 || ((-abs_off) % 4) != 0)
++	  return 0;
++	slot = (int) ((-abs_off) / 4);
++	if (slot < 1 || slot > n || (mask & (1u << (slot - 1))) != 0)
++	  return 0;
++	mask |= 1u << (slot - 1);
++	is_store[i] = 1;
++	disp_of[i] = abs_off;
++	nstores++;
++      }
++  }
++  if (nstores != n || mask != ((1u << n) - 1))
++    return 0;
++
++  for (i = 0; i < nseq; i++)
++    {
++      unsigned int need;
++      int k, np;
++      rtx src;
++
++      if (!is_store[i])
++	continue;
++      src = SET_SRC (single_set (seq[i]));
++      need = REGNO (src);
++      np = 0;
++      for (k = i - 1; k >= 0; k--)
++	{
++	  rtx set = single_set (seq[k]);
++	  rtx ssrc;
++
++	  if (set == NULL_RTX || !REG_P (SET_DEST (set))
++	      || REGNO (SET_DEST (set)) != need)
++	    continue;
++	  if (np == 8 || is_store[k] || seq[k] == add)
++	    return 0;
++	  if (reg_mentioned_p (base, SET_SRC (set)))
++	    return 0;
++	  ssrc = SET_SRC (set);
++	  prod_of[i][np++] = k;
++	  if (REG_P (ssrc))
++	    {
++	      need = REGNO (ssrc);
++	      continue;
++	    }
++	  if (avr32_rtx_has_reg (ssrc))
++	    return 0;
++	  break;
++	}
++      nprod_of[i] = np;
++    }
++
++  for (i = 0; i < nseq; i++)
++    {
++      int p;
++
++      for (p = 0; p < nprod_of[i]; p++)
++	{
++	  int idx = prod_of[i][p];
++
++	  if (is_prod[idx] || is_store[idx])
++	    return 0;
++	  is_prod[idx] = 1;
++	}
++    }
++  for (i = 0; i < nseq; i++)
++    if (seq[i] != add && !is_store[i] && !is_prod[i])
++      return 0;
++
++  /* Reordering must leave the same write of each register last, so
++     code after the window still sees that value. */
++  {
++    int stamp[MAXN];
++    int t = 0, a, p, reg;
++
++    for (i = 0; i < nseq; i++)
++      stamp[i] = -1;
++    for (i = 0; i < nseq; i++)
++      if (is_store[i])
++	order[t++] = i;
++    for (a = 0; a < t; a++)
++      for (p = a + 1; p < t; p++)
++	if (disp_of[order[p]] > disp_of[order[a]])
++	  {
++	    int tmp = order[a];
++	    order[a] = order[p];
++	    order[p] = tmp;
++	  }
++    t = 0;
++    for (a = 0; a < nstores; a++)
++      {
++	int idx = order[a];
++
++	for (p = nprod_of[idx] - 1; p >= 0; p--)
++	  stamp[prod_of[idx][p]] = t++;
++      }
++    for (reg = 0; reg < FIRST_PSEUDO_REGISTER; reg++)
++      {
++	int orig = -1, newest = -1, newest_stamp = -1;
++
++	for (i = 0; i < nseq; i++)
++	  {
++	    rtx set;
++
++	    if (!is_prod[i])
++	      continue;
++	    set = single_set (seq[i]);
++	    if (set == NULL_RTX || !REG_P (SET_DEST (set))
++		|| REGNO (SET_DEST (set)) != (unsigned) reg)
++	      continue;
++	    orig = i;
++	    if (stamp[i] >= newest_stamp)
++	      {
++		newest_stamp = stamp[i];
++		newest = i;
++	      }
++	  }
++	if (orig != newest)
++	  return 0;
++      }
++  }
++
++  for (i = 0; i < nseq; i++)
++    {
++      rtx src, mem, pat;
++      int clobbers = 0;
++
++      if (!is_store[i])
++	continue;
++      src = SET_SRC (single_set (seq[i]));
++      mem = gen_rtx_MEM (SImode, gen_rtx_PRE_DEC (SImode, base));
++      MEM_COPY_ATTRIBUTES (mem, SET_DEST (single_set (seq[i])));
++      pat = gen_rtx_SET (VOIDmode, mem, src);
++      if (recog (pat, seq[i], &clobbers) < 0 || clobbers != 0)
++	return 0;
++    }
++
++  {
++    int norder = 0, a, b;
++    rtx after = prev_nonnote_insn (seq[0]);
++
++    for (i = 0; i < nseq; i++)
++      if (is_store[i])
++	order[norder++] = i;
++    for (a = 0; a < norder; a++)
++      for (b = a + 1; b < norder; b++)
++	if (disp_of[order[b]] > disp_of[order[a]])
++	  {
++	    int tmp = order[a];
++	    order[a] = order[b];
++	    order[b] = tmp;
++	  }
++    if (after == NULL_RTX)
++      after = get_insns ();
++    delete_insn (add);
++    for (a = 0; a < norder; a++)
++      {
++	int idx = order[a];
++	int p, code;
++	rtx src, mem;
++
++	for (p = nprod_of[idx] - 1; p >= 0; p--)
++	  {
++	    rtx pinsn = seq[prod_of[idx][p]];
++
++	    reorder_insns (pinsn, pinsn, after);
++	    after = pinsn;
++	  }
++	reorder_insns (seq[idx], seq[idx], after);
++	after = seq[idx];
++	src = SET_SRC (single_set (seq[idx]));
++	mem = gen_rtx_MEM (SImode, gen_rtx_PRE_DEC (SImode, base));
++	MEM_COPY_ATTRIBUTES (mem, SET_DEST (single_set (seq[idx])));
++	PATTERN (seq[idx]) = gen_rtx_SET (VOIDmode, mem, src);
++	code = recog (PATTERN (seq[idx]), seq[idx], 0);
++	if (code < 0)
++	  gcc_unreachable ();
++	INSN_CODE (seq[idx]) = code;
++	if (find_reg_note (seq[idx], REG_INC, NULL_RTX) == NULL_RTX)
++	  add_reg_note (seq[idx], REG_INC, base);
++      }
++  }
++  return 1;
++}
++
++static void
++avr32_fold_predec_stores (void)
++{
++  rtx insn;
++
++  if (!optimize_size)
++    return;
++  insn = get_insns ();
++  while (insn != NULL_RTX)
++    {
++      rtx next = NEXT_INSN (insn);
++      rtx base;
++      HOST_WIDE_INT delta;
++
++      if (NONJUMP_INSN_P (insn)
++	  && avr32_predec_add_p (insn, &base, &delta))
++	avr32_fold_one_predec (insn, base, delta);
++      insn = next;
++    }
++}
++
 +static void
 +avr32_reorg (void)
 +{
 +  rtx insn;
 +  HOST_WIDE_INT address = 0;
 +  Mfix *fix;
++
++  avr32_fold_predec_stores ();
 +
 +  minipool_fix_head = minipool_fix_tail = NULL;
 +
