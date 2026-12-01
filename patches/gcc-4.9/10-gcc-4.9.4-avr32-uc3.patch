@@ -113,7 +113,7 @@
  	extra_parts="$extra_parts crtbeginS.o crtendS.o crti.o crtn.o crtlibid.o"
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
-@@ -0,0 +1,5224 @@
+@@ -0,0 +1,5225 @@
 +;;   AVR32 machine description file.
 +;;   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +;;
@@ -5066,7 +5066,8 @@
 +;;=================================================================
 +;; The final mcall peepholes deleted the call insn after var-tracking
 +;; had attached a call-argument note to it. dwarf2out then aborts.
-+;; The peephole2 forms below keep a real call.
++;; A later RTL pass folds the same pair and keeps the call.
++;; The peephole2 forms below keep a real call as well.
 +
 +
 +(define_peephole2
@@ -9670,7 +9671,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,8352 @@
+@@ -0,0 +1,8479 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -9708,6 +9709,8 @@
 +#include "flags.h"
 +#include "function.h"
 +#include "basic-block.h"
++#include "context.h"
++#include "tree-pass.h"
 +#include "expr.h"
 +#include "optabs.h"
 +#include "toplev.h"
@@ -16770,6 +16773,128 @@
 +}
 +
 +
++/* Fold a constant-pool load and a following call into one mcall.
++
++   peephole2 does this while the address register is already dead.
++   cprop, DCE, and sched2 run after that and can kill the register
++   later. The final define_peephole caught those, then deleted the
++   call and left its call-argument note behind. This pass runs after
++   those passes and before the CFG is freed, and it rewrites the call
++   in place. */
++static rtx
++avr32_peep_next (rtx insn)
++{
++  do
++    insn = NEXT_INSN (insn);
++  while (insn
++	 && (NOTE_P (insn)
++	     || (NONJUMP_INSN_P (insn)
++		 && (GET_CODE (PATTERN (insn)) == USE
++		     || GET_CODE (PATTERN (insn)) == CLOBBER))));
++  if (!insn || LABEL_P (insn) || BARRIER_P (insn))
++    return NULL;
++  return insn;
++}
++
++static rtx
++avr32_call_mem (rtx call_insn)
++{
++  rtx pat = PATTERN (call_insn);
++  rtx x;
++
++  if (GET_CODE (pat) != PARALLEL || XVECLEN (pat, 0) < 1)
++    return NULL;
++  x = XVECEXP (pat, 0, 0);
++  if (GET_CODE (x) == SET)
++    x = SET_SRC (x);
++  if (GET_CODE (x) != CALL)
++    return NULL;
++  x = XEXP (x, 0);
++  if (GET_CODE (x) != MEM)
++    return NULL;
++  return x;
++}
++
++static void
++avr32_fold_mcall (void)
++{
++  rtx insn;
++
++  for (insn = get_insns (); insn; insn = NEXT_INSN (insn))
++    {
++      rtx set, pool, next, mem, addr;
++
++      if (!NONJUMP_INSN_P (insn))
++	continue;
++      set = single_set (insn);
++      if (!set || !REG_P (SET_DEST (set)))
++	continue;
++      pool = SET_SRC (set);
++      if (!avr32_const_pool_ref_operand (pool, GET_MODE (pool)))
++	continue;
++      next = avr32_peep_next (insn);
++      if (!next || !CALL_P (next))
++	continue;
++      mem = avr32_call_mem (next);
++      if (!mem)
++	continue;
++      addr = XEXP (mem, 0);
++      if (!REG_P (addr) || REGNO (addr) != REGNO (SET_DEST (set)))
++	continue;
++      if (!dead_or_set_p (next, SET_DEST (set)))
++	continue;
++      if (!validate_change (next, &XEXP (mem, 0), copy_rtx (pool), 0))
++	continue;
++      delete_insn (insn);
++    }
++}
++
++static const pass_data avr32_pass_data_fold_mcall =
++{
++  RTL_PASS,
++  "avr32-fold-mcall",
++  OPTGROUP_NONE,
++  true,
++  true,
++  TV_PEEPHOLE2,
++  0,
++  0,
++  0,
++  0,
++  TODO_verify_rtl_sharing
++};
++
++class avr32_pass_fold_mcall : public rtl_opt_pass
++{
++public:
++  avr32_pass_fold_mcall (gcc::context *ctxt)
++    : rtl_opt_pass (avr32_pass_data_fold_mcall, ctxt)
++  {}
++
++  bool gate ()
++  {
++    return optimize > 0 && !flag_no_peephole;
++  }
++
++  unsigned int execute ()
++  {
++    avr32_fold_mcall ();
++    return 0;
++  }
++};
++
++static void
++avr32_register_passes (void)
++{
++  static bool registered = false;
++
++  if (registered)
++    return;
++  registered = true;
++  register_pass (new avr32_pass_fold_mcall (g),
++		 PASS_POS_INSERT_BEFORE, "*free_cfg", 1);
++}
++
 +/* Exported to toplev.c.
 +
 +   Do a final pass over the function, just before delayed branch
@@ -17308,11 +17433,14 @@
 +
 +/* Target hooks that replace poisoned 4.4 macros. */
 +
++static void avr32_register_passes (void);
++
 +static void
 +avr32_option_override (void)
 +{
 +  avr32_optimization_options (optimize, optimize_size);
 +  avr32_override_options ();
++  avr32_register_passes ();
 +}
 +
 +static void
