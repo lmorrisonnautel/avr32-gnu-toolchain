@@ -9882,7 +9882,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,8774 @@
+@@ -0,0 +1,8778 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -17306,6 +17306,10 @@
 +	  avr32_delete_range (first, last);
 +	return false;
 +      }
++
++  /* The COND_EXEC templates print this compare. Leaving the cmp insn
++     in the block lets sched2 move it past them, which emits it again. */
++  delete_insn (cmp);
 +
 +  scan = NEXT_INSN (jump);
 +  delete_insn (jump);
