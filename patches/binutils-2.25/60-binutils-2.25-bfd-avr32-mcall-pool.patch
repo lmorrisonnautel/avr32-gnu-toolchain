@@ -3,11 +3,36 @@
 # R_AVR32_9UW_PCREL, each aimed at a word whose relocation is
 # R_AVR32_32. Gas's call and lda.w pseudos use R_AVR32_CPCALL and
 # R_AVR32_9W_CP against R_AVR32_32_CPENT for the same instructions.
-# A word that anything else addresses, including an alignment reloc
-# sitting on that word, is left unchanged.
+# A word that anything else addresses is left unchanged. An alignment
+# reloc on the word is the padding in front of it, so it sorts first
+# and the word is still promoted.
 --- a/bfd/elf32-avr32.c
 +++ b/bfd/elf32-avr32.c
-@@ -2035,6 +2035,175 @@
+@@ -1698,11 +1698,23 @@
+   if (a->r_offset != b->r_offset)
+     return (a->r_offset - b->r_offset);
+ 
++  /* An alignment reloc at the same address as a pool word is the
++     padding in front of that word. It has to sort first, or the
++     pool frag consumes the address and this frag's size goes
++     negative. */
++  if (ELF_R_TYPE(a->r_info) != ELF_R_TYPE(b->r_info))
++    {
++      if (ELF_R_TYPE(a->r_info) == R_AVR32_ALIGN)
++        return -1;
++      if (ELF_R_TYPE(b->r_info) == R_AVR32_ALIGN)
++        return 1;
++    }
++
+   /* We don't need to sort on these criteria for correctness,
+      but enforcing a more strict ordering prevents unstable qsort
+      from behaving differently with different implementations.
+      Without the code below we get correct but different results
+      on Solaris 2.7 and 2.8.  We would like to always produce the
+      same results no matter the host.  */
+ 
+   if (a->r_info != b->r_info)
+@@ -2035,6 +2047,180 @@
    return TRUE;
  }
  
@@ -138,6 +163,11 @@
 +	    continue;
 +	  if (relocs[j].r_offset == slot)
 +	    {
++	      /* An alignment reloc marks the word. It is not
++		 another use. The comparator emits it first so
++		 its frag ends where the pool word begins. */
++	      if (ELF_R_TYPE(relocs[j].r_info) == R_AVR32_ALIGN)
++		continue;
 +	      other = TRUE;
 +	      break;
 +	    }
@@ -183,7 +213,7 @@
  static bfd_boolean
  analyze_relocations(struct bfd_link_info *info)
  {
-@@ -2072,6 +2241,8 @@
+@@ -2072,6 +2258,8 @@
  	  qsort(relocs, sec->reloc_count, sizeof(Elf_Internal_Rela),
  		internal_reloc_compare);
  
