@@ -106,7 +106,7 @@
  	;;
 +avr32-*-*)
 +	tmake_file="${cpu_type}/t-avr32 t-fpbit"
-+	extra_parts="crti.o crtn.o"
++	extra_parts="crtbegin.o crtend.o crti.o crtn.o"
 +	;;
  bfin*-elf*)
  	tmake_file="bfin/t-bfin bfin/t-crtlibid bfin/t-crtstuff t-libgcc-pic t-fdpbit"
@@ -18534,10 +18534,10 @@
 +TARGET_LIBGCC2_CFLAGS += -mrelax
 +
 +crti.o: $(srcdir)/config/avr32/crti.asm
-+	$(crt_compile) -c $(CRTSTUFF_T_CFLAGS) $<
++	$(crt_compile) -x assembler-with-cpp -c $(CRTSTUFF_T_CFLAGS) $<
 +
 +crtn.o: $(srcdir)/config/avr32/crtn.asm
-+	$(crt_compile) -c $(CRTSTUFF_T_CFLAGS) $<
++	$(crt_compile) -x assembler-with-cpp -c $(CRTSTUFF_T_CFLAGS) $<
 --- /dev/null
 +++ b/libgcc/config/avr32/crti.asm
 @@ -0,0 +1,64 @@
