@@ -9668,7 +9668,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,8341 @@
+@@ -0,0 +1,8352 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -15991,6 +15991,17 @@
 +	}
 +
 +      from = NEXT_INSN (from);
++    }
++
++  /* A forced constant pool is inserted after this insn. Keep it
++     after the call-argument note, or dwarf2out no longer finds
++     the call that the note belongs to. */
++  if (CALL_P (selected))
++    {
++      rtx next = NEXT_INSN (selected);
++      if (next && NOTE_P (next)
++          && NOTE_KIND (next) == NOTE_INSN_CALL_ARG_LOCATION)
++        selected = next;
 +    }
 +
 +  /* Create a new JUMP_INSN that branches around a barrier.  */
