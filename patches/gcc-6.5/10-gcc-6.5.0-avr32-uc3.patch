@@ -283,7 +283,7 @@ diff -ruN a/gcc/config/avr32/avr32-protos.h b/gcc/config/avr32/avr32-protos.h
 +				       const char *name);
 +extern void avr32_asm_output_external_libcall (FILE * stream, rtx symref);
 +extern void avr32_asm_output_labelref (FILE * stream, const char *name);
-+extern void avr32_notice_update_cc (rtx exp, rtx insn);
++extern void avr32_notice_update_cc (rtx exp, rtx_insn *insn);
 +extern void avr32_print_operand (FILE * stream, rtx x, int code);
 +extern void avr32_print_operand_address (FILE * stream, rtx x);
 +
@@ -345,7 +345,7 @@ diff -ruN a/gcc/config/avr32/avr32-protos.h b/gcc/config/avr32/avr32-protos.h
 +
 +extern int avr32_store_bypass (rtx insn_out, rtx insn_in);
 +extern int avr32_mul_waw_bypass (rtx insn_out, rtx insn_in);
-+extern int avr32_valid_load_double_bypass (rtx insn_out, rtx insn_in);
++extern int avr32_valid_load_double_bypass (rtx_insn *insn_out, rtx_insn *insn_in);
 +extern int avr32_valid_load_quad_bypass (rtx insn_out, rtx insn_in);
 +extern rtx avr32_output_cmp (rtx cond, enum machine_mode mode,
 +			     rtx op0, rtx op1);
@@ -358,7 +358,7 @@ diff -ruN a/gcc/config/avr32/avr32-protos.h b/gcc/config/avr32/avr32-protos.h
 +#ifdef GCC_BASIC_BLOCK_H
 +struct ce_if_block;
 +void avr32_ifcvt_machdep_init (void);
-+rtx avr32_ifcvt_modify_insn (struct ce_if_block *ce_info, rtx pattern, rtx insn);
++rtx avr32_ifcvt_modify_insn (struct ce_if_block *ce_info, rtx pattern, rtx_insn *insn);
 +rtx avr32_ifcvt_modify_test (struct ce_if_block *ce_info, rtx test);
 +void avr32_ifcvt_modify_cancel (struct ce_if_block *);
 +#endif
@@ -383,7 +383,7 @@ diff -ruN a/gcc/config/avr32/avr32-protos.h b/gcc/config/avr32/avr32-protos.h
 diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,9707 @@
+@@ -0,0 +1,9725 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -442,9 +442,14 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +#include "hooks.h"
 +#include "df.h"
 +
++#include "emit-rtl.h"
++#include "explow.h"
++#include "builtins.h"
++#include "cfghooks.h"
++#include "cfgrtl.h"
 +#include "target.h"
-+#include "target-def.h"
 +#include "targhooks.h"
++#include "target-def.h"
 +
 +#include <ctype.h>
 +
@@ -5282,7 +5287,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +/* Updates cc_status.  */
 +void
-+avr32_notice_update_cc (rtx exp, rtx insn)
++avr32_notice_update_cc (rtx exp, rtx_insn *insn)
 +{
 +  enum attr_cc attr_cc = get_attr_cc (insn);
 +
@@ -5551,6 +5556,17 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +}
 +
 +
++/* reversed_condition is private to loop-iv.c.  */
++static rtx
++avr32_reversed_condition (rtx cond)
++{
++  enum rtx_code reversed = reversed_comparison_code (cond, NULL);
++  if (reversed == UNKNOWN)
++    return NULL_RTX;
++  return gen_rtx_fmt_ee (reversed, GET_MODE (cond),
++			 XEXP (cond, 0), XEXP (cond, 1));
++}
++
 +/*
 +  Outputs to stdio stream stream the assembler syntax for an instruction
 +  operand x. x is an RTL expression.
@@ -5574,7 +5590,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +      /* Reverse condition if useing bld insn. */
 +      if ( GET_CODE (XEXP(current_insn_predicate,0)) == AND )
-+        x = reversed_condition (current_insn_predicate);
++        x = avr32_reversed_condition (current_insn_predicate);
 +    }
 +  else if ( code == '!' )
 +    {
@@ -6245,7 +6261,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +struct minipool_fixup
 +{
 +  Mfix *next;
-+  rtx insn;
++  rtx_insn *insn;
 +  HOST_WIDE_INT address;
 +  rtx *loc;
 +  enum machine_mode mode;
@@ -6278,10 +6294,10 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +/* Determines if INSN is the start of a jump table.  Returns the end
 +   of the TABLE or NULL_RTX.  */
-+static rtx
-+is_jump_table (rtx insn)
++static rtx_insn *
++is_jump_table (rtx_insn *insn)
 +{
-+  rtx table;
++  rtx_insn *table;
 +
 +  if (GET_CODE (insn) == JUMP_INSN
 +      && JUMP_LABEL (insn) != NULL
@@ -6294,7 +6310,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +	  || GET_CODE (PATTERN (table)) == ADDR_DIFF_VEC))
 +    return table;
 +
-+  return NULL_RTX;
++  return NULL;
 +}
 +
 +
@@ -6794,7 +6810,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +/* Output the literal table */
 +static void
-+dump_minipool (rtx scan)
++dump_minipool (rtx_insn *scan)
 +{
 +  Mnode *mp;
 +  Mnode *nmp;
@@ -6904,9 +6920,9 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +create_fix_barrier (Mfix * fix, HOST_WIDE_INT max_address)
 +{
 +  HOST_WIDE_INT count = 0;
-+  rtx barrier;
-+  rtx from = fix->insn;
-+  rtx selected = from;
++  rtx_insn *barrier;
++  rtx_insn *from = fix->insn;
++  rtx_insn *selected = from;
 +  int selected_cost;
 +  HOST_WIDE_INT selected_address;
 +  Mfix *new_fix;
@@ -6918,7 +6934,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +  while (from && count < max_count)
 +    {
-+      rtx tmp;
++      rtx_insn *tmp;
 +      int new_cost;
 +
 +      /* This code shouldn't have been called if there was a natural barrier
@@ -6969,7 +6985,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +     the call that the note belongs to. */
 +  if (CALL_P (selected))
 +    {
-+      rtx next = NEXT_INSN (selected);
++      rtx_insn *next = NEXT_INSN (selected);
 +      if (next && NOTE_P (next)
 +          && NOTE_KIND (next) == NOTE_INSN_CALL_ARG_LOCATION)
 +        selected = next;
@@ -6995,7 +7011,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +/* Record that there is a natural barrier in the insn stream at
 +   ADDRESS.  */
 +static void
-+push_minipool_barrier (rtx insn, HOST_WIDE_INT address)
++push_minipool_barrier (rtx_insn *insn, HOST_WIDE_INT address)
 +{
 +  Mfix *fix = (Mfix *) obstack_alloc (&minipool_obstack, sizeof (*fix));
 +
@@ -7018,7 +7034,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +   fixing; VALUE is the constant that must be loaded, which is of type
 +   MODE.  */
 +static void
-+push_minipool_fix (rtx insn, HOST_WIDE_INT address, rtx * loc,
++push_minipool_fix (rtx_insn *insn, HOST_WIDE_INT address, rtx * loc,
 +		   enum machine_mode mode, rtx value)
 +{
 +  Mfix *fix = (Mfix *) obstack_alloc (&minipool_obstack, sizeof (*fix));
@@ -7178,14 +7194,14 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +   This is used by avr32_memory_load_p() which needs to know about loads
 +   of constants that will be converted into minipool loads.  */
 +static bool
-+note_invalid_constants (rtx insn, HOST_WIDE_INT address, int do_pushes)
++note_invalid_constants (rtx_insn *insn, HOST_WIDE_INT address, int do_pushes)
 +{
 +  bool result = false;
 +  int opno;
 +
 +  extract_insn (insn);
 +
-+  if (!constrain_operands (1))
++  if (!constrain_operands (1, get_enabled_alternatives (insn)))
 +    fatal_insn_not_found (insn);
 +
 +  if (recog_data.n_alternatives == 0)
@@ -7193,7 +7209,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +  /* Fill in recog_op_alt with information about the constraints of this
 +     insn.  */
-+  preprocess_constraints ();
++  preprocess_constraints (insn);
 +
 +  for (opno = 0; opno < recog_data.n_operands; opno++)
 +    {
@@ -7336,8 +7352,8 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +static void
 +avr32_reorg_optimization (void)
 +{
-+  rtx first = get_first_nonnote_insn ();
-+  rtx insn;
++  rtx_insn *first = get_first_nonnote_insn ();
++  rtx_insn *insn;
 +
 +  if (TARGET_MD_REORG_OPTIMIZATION && (optimize_size || (optimize > 0)))
 +    {
@@ -7349,7 +7365,8 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +	}
 +      for (insn = first; insn; insn = NEXT_INSN (insn))
 +	{
-+	  rtx reg, src_reg, scan;
++	  rtx reg, src_reg;
++	  rtx_insn *scan;
 +	  enum machine_mode mode;
 +	  int unused_cast;
 +	  rtx label_ref;
@@ -7459,7 +7476,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +		     could instead directly set the destination register for
 +		     the cast. As long as there are no insns in between which
 +		     uses the register. */
-+		  rtx link = NULL_RTX;
++		  rtx_insn *link = NULL;
 +		  rtx set;
 +		  rtx src_reg = XEXP (SET_SRC (PATTERN (insn)), 0);
 +		  unused_cast = false;
@@ -7575,7 +7592,8 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +	}
 +      for (insn = first; insn; insn = NEXT_INSN (insn))
 +	{
-+	  rtx reg, mem_expr, scan, op0, op1;
++	  rtx reg, mem_expr, op0, op1;
++	  rtx_insn *scan;
 +	  int add_only_used_as_pointer;
 +
 +	  if (INSN_P (insn)
@@ -7736,7 +7754,8 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +	}
 +      for (insn = first; insn; insn = next_nonnote_insn (insn))
 +	{
-+	  rtx src_reg, dst_reg, scan, test;
++	  rtx src_reg, dst_reg, test;
++	  rtx_insn *scan;
 +
 +	  if (INSN_P (insn)
 +              && GET_CODE (PATTERN (insn)) == COND_EXEC
@@ -7908,7 +7927,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +/* A pool equivalence would tell a later pass to put this address back
 +   in memory.  The insn itself is now the reference.  */
 +static void
-+avr32_drop_pool_notes (rtx insn)
++avr32_drop_pool_notes (rtx_insn *insn)
 +{
 +  rtx note = find_reg_note (insn, REG_EQUAL, NULL_RTX);
 +
@@ -7923,8 +7942,8 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +/* The next insn a peephole would pair with this one.  Notes and a
 +   bare use or clobber are not that insn.  */
-+static rtx
-+avr32_next_real (rtx insn)
++static rtx_insn *
++avr32_next_real (rtx_insn *insn)
 +{
 +  do
 +    insn = NEXT_INSN (insn);
@@ -7950,7 +7969,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +   sched2 can kill it later, and this runs after them.  A plain symbol
 +   becomes call.  Any other pool word stays a pool word.  */
 +static void
-+avr32_prefer_address_pseudo (rtx insn)
++avr32_prefer_address_pseudo (rtx_insn *insn)
 +{
 +  rtx pat, val, base, offset, old_src, mov;
 +  rtx *loc;
@@ -7967,7 +7986,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +          && avr32_const_pool_ref_operand (SET_SRC (pat),
 +                                           GET_MODE (SET_SRC (pat))))
 +        {
-+          rtx next = avr32_next_real (insn);
++          rtx_insn *next = avr32_next_real (insn);
 +          rtx *cloc;
 +
 +          if (next && CALL_P (next)
@@ -8076,7 +8095,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +static int
 +avr32_cond_exec_collect (basic_block bb, basic_block join, rtx *sets, int max_sets)
 +{
-+  rtx insn, end;
++  rtx_insn *insn, *end;
 +  int n = 0;
 +
 +  if (bb == join || EDGE_COUNT (bb->preds) != 1 || EDGE_COUNT (bb->succs) != 1)
@@ -8118,13 +8137,13 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +static bool
 +avr32_cond_exec_emit (rtx jump, rtx *sets, int n, rtx cond,
-+		      rtx *first, rtx *last)
++		      rtx_insn **first, rtx_insn **last)
 +{
 +  int i;
 +
 +  for (i = 0; i < n; i++)
 +    {
-+      rtx insn = emit_insn_before (gen_rtx_COND_EXEC (VOIDmode,
++      rtx_insn *insn = emit_insn_before (gen_rtx_COND_EXEC (VOIDmode,
 +						      copy_rtx (cond),
 +						      copy_rtx (sets[i])),
 +				   jump);
@@ -8138,13 +8157,13 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +}
 +
 +static void
-+avr32_delete_range (rtx first, rtx last)
++avr32_delete_range (rtx_insn *first, rtx_insn *last)
 +{
-+  rtx insn = first;
++  rtx_insn *insn = first;
 +
 +  while (insn)
 +    {
-+      rtx next = NEXT_INSN (insn);
++      rtx_insn *next = NEXT_INSN (insn);
 +      rtx cur = insn;
 +      delete_insn (insn);
 +      if (cur == last)
@@ -8159,8 +8178,9 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +  edge e0, e1, ft, taken;
 +  basic_block join, fall_bb, taken_bb, cursor;
 +  basic_block arms[2];
-+  rtx jump, cmp, cset, src, op0, op1, jset, jcond;
-+  rtx conds[2], sets[2][8], first, last, scan;
++  rtx_insn *jump, *cmp, *first, *last, *scan;
++  rtx cset, src, op0, op1, jset, jcond;
++  rtx conds[2], sets[2][8];
 +  int nsets[2], narm, i, steps;
 +  enum rtx_code fall_code, taken_code;
 +
@@ -8289,7 +8309,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +  delete_insn (jump);
 +  while (scan && !BLOCK_FOR_INSN (scan))
 +    {
-+      rtx next = NEXT_INSN (scan);
++      rtx_insn *next = NEXT_INSN (scan);
 +      if (BARRIER_P (scan))
 +	delete_insn (scan);
 +      scan = next;
@@ -8336,14 +8356,12 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +  RTL_PASS,
 +  "avr32-cond-exec",
 +  OPTGROUP_NONE,
-+  true,
-+  true,
 +  TV_IFCVT2,
 +  0,
 +  0,
 +  0,
 +  0,
-+  TODO_verify_flow | TODO_verify_rtl_sharing
++  TODO_verify_il
 +};
 +
 +class avr32_pass_cond_exec : public rtl_opt_pass
@@ -8441,7 +8459,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +}
 +
 +static int
-+avr32_predec_add_p (rtx insn, rtx *base, HOST_WIDE_INT *delta)
++avr32_predec_add_p (rtx_insn *insn, rtx *base, HOST_WIDE_INT *delta)
 +{
 +  rtx set, src, dest;
 +  HOST_WIDE_INT step;
@@ -8476,7 +8494,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +}
 +
 +static int
-+avr32_predec_store_p (rtx insn, rtx base, HOST_WIDE_INT *disp, rtx *src)
++avr32_predec_store_p (rtx_insn *insn, rtx base, HOST_WIDE_INT *disp, rtx *src)
 +{
 +  rtx set, dest, addr, b;
 +  HOST_WIDE_INT d = 0;
@@ -8511,7 +8529,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +}
 +
 +static int
-+avr32_predec_neutral_p (rtx insn, unsigned int regno)
++avr32_predec_neutral_p (rtx_insn *insn, unsigned int regno)
 +{
 +  rtx pat;
 +
@@ -8531,10 +8549,10 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +}
 +
 +static int
-+avr32_fold_one_predec (rtx add, rtx base, HOST_WIDE_INT delta)
++avr32_fold_one_predec (rtx_insn *add, rtx base, HOST_WIDE_INT delta)
 +{
 +  enum { MAXN = 48 };
-+  rtx back[MAXN], fwd[MAXN], seq[MAXN];
++  rtx_insn *back[MAXN], *fwd[MAXN], *seq[MAXN];
 +  int nback = 0, nfwd = 0, nseq = 0;
 +  int earliest = -1, latest = -1;
 +  int is_store[MAXN], is_prod[MAXN], nprod_of[MAXN];
@@ -8542,7 +8560,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +  HOST_WIDE_INT disp_of[MAXN];
 +  unsigned int mask = 0;
 +  int i, n, nstores = 0;
-+  rtx cursor;
++  rtx_insn *cursor;
 +
 +  cursor = prev_nonnote_insn (add);
 +  while (cursor != NULL_RTX && NONJUMP_INSN_P (cursor) && nback < MAXN)
@@ -8756,7 +8774,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +  {
 +    int norder = 0, a, b;
-+    rtx after = prev_nonnote_insn (seq[0]);
++    rtx_insn *after = prev_nonnote_insn (seq[0]);
 +
 +    for (i = 0; i < nseq; i++)
 +      if (is_store[i])
@@ -8780,7 +8798,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +	for (p = nprod_of[idx] - 1; p >= 0; p--)
 +	  {
-+	    rtx pinsn = seq[prod_of[idx][p]];
++	    rtx_insn *pinsn = seq[prod_of[idx][p]];
 +
 +	    reorder_insns (pinsn, pinsn, after);
 +	    after = pinsn;
@@ -8805,14 +8823,14 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +static void
 +avr32_fold_predec_stores (void)
 +{
-+  rtx insn;
++  rtx_insn *insn;
 +
 +  if (!optimize_size)
 +    return;
 +  insn = get_insns ();
 +  while (insn != NULL_RTX)
 +    {
-+      rtx next = NEXT_INSN (insn);
++      rtx_insn *next = NEXT_INSN (insn);
 +      rtx base;
 +      HOST_WIDE_INT delta;
 +
@@ -8826,7 +8844,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +static void
 +avr32_reorg (void)
 +{
-+  rtx insn, next;
++  rtx_insn *insn, *next;
 +  HOST_WIDE_INT address = 0;
 +  Mfix *fix;
 +
@@ -9316,7 +9334,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +
 +int
-+avr32_valid_load_double_bypass (rtx insn_out, rtx insn_in)
++avr32_valid_load_double_bypass (rtx_insn *insn_out, rtx_insn *insn_in)
 +{
 +  /* Check if the first loaded word in insn_out is used in insn_in. */
 +  rtx dst_reg;
@@ -9557,15 +9575,15 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +
 +rtx
-+avr32_ifcvt_modify_insn (struct ce_if_block *ce_info, rtx pattern, rtx insn)
++avr32_ifcvt_modify_insn (struct ce_if_block *ce_info, rtx pattern, rtx_insn *insn)
 +{
 +  rtx test = COND_EXEC_TEST(pattern);
 +  rtx op = COND_EXEC_CODE(pattern);
-+  rtx cmp_insn;
-+  rtx cond_exec_insn;
++  rtx_insn *cmp_insn;
++  rtx_insn *cond_exec_insn;
 +  int inputs_set_outside_ifblock = 1;
 +  basic_block current_bb = BLOCK_FOR_INSN (insn);
-+  rtx bb_insn ;
++  rtx_insn *bb_insn;
 +  enum machine_mode mode = GET_MODE (XEXP (op, 0));
 +
 +  if (CC0_P(XEXP(test, 0)))
@@ -9696,7 +9714,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +                 so then we should try to put the insn before the and
 +                 so that we can catch the bld peephole. */
 +              rtx set;
-+              rtx insn_before_cmp_insn = prev_nonnote_insn (cmp_insn);
++              rtx_insn *insn_before_cmp_insn = prev_nonnote_insn (cmp_insn);
 +              if (insn_before_cmp_insn
 +                  && (set = single_set (insn_before_cmp_insn))
 +                  && GET_CODE (SET_SRC (set)) == AND
@@ -9719,7 +9737,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +                {
 +                  rtx scratch_reg = gen_reg_rtx (mode);
 +                  rtx op_pattern = copy_rtx (op);
-+                  rtx new_insn, seq;
++                  rtx_insn *new_insn, *seq;
 +                  rtx link, prev_link;
 +                  op = copy_rtx (op);
 +                  /* Emit the operation to a temp reg before the compare,
