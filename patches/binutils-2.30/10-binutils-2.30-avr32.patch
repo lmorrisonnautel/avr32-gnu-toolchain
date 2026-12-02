@@ -30552,3 +30552,587 @@ diff -ruN a/opcodes/disassemble.c b/opcodes/disassemble.c
    print_s390_disassembler_options (stream);
  #endif
 
+diff -ruN a/ld/emulparams/avr32elf_ap7001.sh b/ld/emulparams/avr32elf_ap7001.sh
+--- a/ld/emulparams/avr32elf_ap7001.sh
++++ b/ld/emulparams/avr32elf_ap7001.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_ap7002.sh b/ld/emulparams/avr32elf_ap7002.sh
+--- a/ld/emulparams/avr32elf_ap7002.sh
++++ b/ld/emulparams/avr32elf_ap7002.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_ap7200.sh b/ld/emulparams/avr32elf_ap7200.sh
+--- a/ld/emulparams/avr32elf_ap7200.sh
++++ b/ld/emulparams/avr32elf_ap7200.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a0128.sh b/ld/emulparams/avr32elf_uc3a0128.sh
+--- a/ld/emulparams/avr32elf_uc3a0128.sh
++++ b/ld/emulparams/avr32elf_uc3a0128.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a0256.sh b/ld/emulparams/avr32elf_uc3a0256.sh
+--- a/ld/emulparams/avr32elf_uc3a0256.sh
++++ b/ld/emulparams/avr32elf_uc3a0256.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a0512.sh b/ld/emulparams/avr32elf_uc3a0512.sh
+--- a/ld/emulparams/avr32elf_uc3a0512.sh
++++ b/ld/emulparams/avr32elf_uc3a0512.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a0512es.sh b/ld/emulparams/avr32elf_uc3a0512es.sh
+--- a/ld/emulparams/avr32elf_uc3a0512es.sh
++++ b/ld/emulparams/avr32elf_uc3a0512es.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a1128.sh b/ld/emulparams/avr32elf_uc3a1128.sh
+--- a/ld/emulparams/avr32elf_uc3a1128.sh
++++ b/ld/emulparams/avr32elf_uc3a1128.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a1256.sh b/ld/emulparams/avr32elf_uc3a1256.sh
+--- a/ld/emulparams/avr32elf_uc3a1256.sh
++++ b/ld/emulparams/avr32elf_uc3a1256.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a1512es.sh b/ld/emulparams/avr32elf_uc3a1512es.sh
+--- a/ld/emulparams/avr32elf_uc3a1512es.sh
++++ b/ld/emulparams/avr32elf_uc3a1512es.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a1512.sh b/ld/emulparams/avr32elf_uc3a1512.sh
+--- a/ld/emulparams/avr32elf_uc3a1512.sh
++++ b/ld/emulparams/avr32elf_uc3a1512.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a364.sh b/ld/emulparams/avr32elf_uc3a364.sh
+--- a/ld/emulparams/avr32elf_uc3a364.sh
++++ b/ld/emulparams/avr32elf_uc3a364.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a364s.sh b/ld/emulparams/avr32elf_uc3a364s.sh
+--- a/ld/emulparams/avr32elf_uc3a364s.sh
++++ b/ld/emulparams/avr32elf_uc3a364s.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a3128.sh b/ld/emulparams/avr32elf_uc3a3128.sh
+--- a/ld/emulparams/avr32elf_uc3a3128.sh
++++ b/ld/emulparams/avr32elf_uc3a3128.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a3128s.sh b/ld/emulparams/avr32elf_uc3a3128s.sh
+--- a/ld/emulparams/avr32elf_uc3a3128s.sh
++++ b/ld/emulparams/avr32elf_uc3a3128s.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a3256.sh b/ld/emulparams/avr32elf_uc3a3256.sh
+--- a/ld/emulparams/avr32elf_uc3a3256.sh
++++ b/ld/emulparams/avr32elf_uc3a3256.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a3256s.sh b/ld/emulparams/avr32elf_uc3a3256s.sh
+--- a/ld/emulparams/avr32elf_uc3a3256s.sh
++++ b/ld/emulparams/avr32elf_uc3a3256s.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a464.sh b/ld/emulparams/avr32elf_uc3a464.sh
+--- a/ld/emulparams/avr32elf_uc3a464.sh
++++ b/ld/emulparams/avr32elf_uc3a464.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a464s.sh b/ld/emulparams/avr32elf_uc3a464s.sh
+--- a/ld/emulparams/avr32elf_uc3a464s.sh
++++ b/ld/emulparams/avr32elf_uc3a464s.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a4128.sh b/ld/emulparams/avr32elf_uc3a4128.sh
+--- a/ld/emulparams/avr32elf_uc3a4128.sh
++++ b/ld/emulparams/avr32elf_uc3a4128.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a4128s.sh b/ld/emulparams/avr32elf_uc3a4128s.sh
+--- a/ld/emulparams/avr32elf_uc3a4128s.sh
++++ b/ld/emulparams/avr32elf_uc3a4128s.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a4256.sh b/ld/emulparams/avr32elf_uc3a4256.sh
+--- a/ld/emulparams/avr32elf_uc3a4256.sh
++++ b/ld/emulparams/avr32elf_uc3a4256.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3a4256s.sh b/ld/emulparams/avr32elf_uc3a4256s.sh
+--- a/ld/emulparams/avr32elf_uc3a4256s.sh
++++ b/ld/emulparams/avr32elf_uc3a4256s.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b064.sh b/ld/emulparams/avr32elf_uc3b064.sh
+--- a/ld/emulparams/avr32elf_uc3b064.sh
++++ b/ld/emulparams/avr32elf_uc3b064.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b0128.sh b/ld/emulparams/avr32elf_uc3b0128.sh
+--- a/ld/emulparams/avr32elf_uc3b0128.sh
++++ b/ld/emulparams/avr32elf_uc3b0128.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b0256es.sh b/ld/emulparams/avr32elf_uc3b0256es.sh
+--- a/ld/emulparams/avr32elf_uc3b0256es.sh
++++ b/ld/emulparams/avr32elf_uc3b0256es.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b0256.sh b/ld/emulparams/avr32elf_uc3b0256.sh
+--- a/ld/emulparams/avr32elf_uc3b0256.sh
++++ b/ld/emulparams/avr32elf_uc3b0256.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b0512.sh b/ld/emulparams/avr32elf_uc3b0512.sh
+--- a/ld/emulparams/avr32elf_uc3b0512.sh
++++ b/ld/emulparams/avr32elf_uc3b0512.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b0512revc.sh b/ld/emulparams/avr32elf_uc3b0512revc.sh
+--- a/ld/emulparams/avr32elf_uc3b0512revc.sh
++++ b/ld/emulparams/avr32elf_uc3b0512revc.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b164.sh b/ld/emulparams/avr32elf_uc3b164.sh
+--- a/ld/emulparams/avr32elf_uc3b164.sh
++++ b/ld/emulparams/avr32elf_uc3b164.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b1128.sh b/ld/emulparams/avr32elf_uc3b1128.sh
+--- a/ld/emulparams/avr32elf_uc3b1128.sh
++++ b/ld/emulparams/avr32elf_uc3b1128.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b1256es.sh b/ld/emulparams/avr32elf_uc3b1256es.sh
+--- a/ld/emulparams/avr32elf_uc3b1256es.sh
++++ b/ld/emulparams/avr32elf_uc3b1256es.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b1256.sh b/ld/emulparams/avr32elf_uc3b1256.sh
+--- a/ld/emulparams/avr32elf_uc3b1256.sh
++++ b/ld/emulparams/avr32elf_uc3b1256.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b1512.sh b/ld/emulparams/avr32elf_uc3b1512.sh
+--- a/ld/emulparams/avr32elf_uc3b1512.sh
++++ b/ld/emulparams/avr32elf_uc3b1512.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3b1512revc.sh b/ld/emulparams/avr32elf_uc3b1512revc.sh
+--- a/ld/emulparams/avr32elf_uc3b1512revc.sh
++++ b/ld/emulparams/avr32elf_uc3b1512revc.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc64d3.sh b/ld/emulparams/avr32elf_uc64d3.sh
+--- a/ld/emulparams/avr32elf_uc64d3.sh
++++ b/ld/emulparams/avr32elf_uc64d3.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc128d3.sh b/ld/emulparams/avr32elf_uc128d3.sh
+--- a/ld/emulparams/avr32elf_uc128d3.sh
++++ b/ld/emulparams/avr32elf_uc128d3.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc64d4.sh b/ld/emulparams/avr32elf_uc64d4.sh
+--- a/ld/emulparams/avr32elf_uc64d4.sh
++++ b/ld/emulparams/avr32elf_uc64d4.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc128d4.sh b/ld/emulparams/avr32elf_uc128d4.sh
+--- a/ld/emulparams/avr32elf_uc128d4.sh
++++ b/ld/emulparams/avr32elf_uc128d4.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c0512crevc.sh b/ld/emulparams/avr32elf_uc3c0512crevc.sh
+--- a/ld/emulparams/avr32elf_uc3c0512crevc.sh
++++ b/ld/emulparams/avr32elf_uc3c0512crevc.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c1512crevc.sh b/ld/emulparams/avr32elf_uc3c1512crevc.sh
+--- a/ld/emulparams/avr32elf_uc3c1512crevc.sh
++++ b/ld/emulparams/avr32elf_uc3c1512crevc.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c2512crevc.sh b/ld/emulparams/avr32elf_uc3c2512crevc.sh
+--- a/ld/emulparams/avr32elf_uc3c2512crevc.sh
++++ b/ld/emulparams/avr32elf_uc3c2512crevc.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3l0256.sh b/ld/emulparams/avr32elf_uc3l0256.sh
+--- a/ld/emulparams/avr32elf_uc3l0256.sh
++++ b/ld/emulparams/avr32elf_uc3l0256.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3l0128.sh b/ld/emulparams/avr32elf_uc3l0128.sh
+--- a/ld/emulparams/avr32elf_uc3l0128.sh
++++ b/ld/emulparams/avr32elf_uc3l0128.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_mxt2952t.sh b/ld/emulparams/avr32elf_mxt2952t.sh
+--- a/ld/emulparams/avr32elf_mxt2952t.sh
++++ b/ld/emulparams/avr32elf_mxt2952t.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_mxt540e.sh b/ld/emulparams/avr32elf_mxt540e.sh
+--- a/ld/emulparams/avr32elf_mxt540e.sh
++++ b/ld/emulparams/avr32elf_mxt540e.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_mxt768e.sh b/ld/emulparams/avr32elf_mxt768e.sh
+--- a/ld/emulparams/avr32elf_mxt768e.sh
++++ b/ld/emulparams/avr32elf_mxt768e.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_mxt1664s.sh b/ld/emulparams/avr32elf_mxt1664s.sh
+--- a/ld/emulparams/avr32elf_mxt1664s.sh
++++ b/ld/emulparams/avr32elf_mxt1664s.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_mxt1664eng.sh b/ld/emulparams/avr32elf_mxt1664eng.sh
+--- a/ld/emulparams/avr32elf_mxt1664eng.sh
++++ b/ld/emulparams/avr32elf_mxt1664eng.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3l064.sh b/ld/emulparams/avr32elf_uc3l064.sh
+--- a/ld/emulparams/avr32elf_uc3l064.sh
++++ b/ld/emulparams/avr32elf_uc3l064.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3l032.sh b/ld/emulparams/avr32elf_uc3l032.sh
+--- a/ld/emulparams/avr32elf_uc3l032.sh
++++ b/ld/emulparams/avr32elf_uc3l032.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3l016.sh b/ld/emulparams/avr32elf_uc3l016.sh
+--- a/ld/emulparams/avr32elf_uc3l016.sh
++++ b/ld/emulparams/avr32elf_uc3l016.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3l064revb.sh b/ld/emulparams/avr32elf_uc3l064revb.sh
+--- a/ld/emulparams/avr32elf_uc3l064revb.sh
++++ b/ld/emulparams/avr32elf_uc3l064revb.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc64l3u.sh b/ld/emulparams/avr32elf_uc64l3u.sh
+--- a/ld/emulparams/avr32elf_uc64l3u.sh
++++ b/ld/emulparams/avr32elf_uc64l3u.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc128l3u.sh b/ld/emulparams/avr32elf_uc128l3u.sh
+--- a/ld/emulparams/avr32elf_uc128l3u.sh
++++ b/ld/emulparams/avr32elf_uc128l3u.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc256l3u.sh b/ld/emulparams/avr32elf_uc256l3u.sh
+--- a/ld/emulparams/avr32elf_uc256l3u.sh
++++ b/ld/emulparams/avr32elf_uc256l3u.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc64l4u.sh b/ld/emulparams/avr32elf_uc64l4u.sh
+--- a/ld/emulparams/avr32elf_uc64l4u.sh
++++ b/ld/emulparams/avr32elf_uc64l4u.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc128l4u.sh b/ld/emulparams/avr32elf_uc128l4u.sh
+--- a/ld/emulparams/avr32elf_uc128l4u.sh
++++ b/ld/emulparams/avr32elf_uc128l4u.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc256l4u.sh b/ld/emulparams/avr32elf_uc256l4u.sh
+--- a/ld/emulparams/avr32elf_uc256l4u.sh
++++ b/ld/emulparams/avr32elf_uc256l4u.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc128l5.sh b/ld/emulparams/avr32elf_uc128l5.sh
+--- a/ld/emulparams/avr32elf_uc128l5.sh
++++ b/ld/emulparams/avr32elf_uc128l5.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c064c.sh b/ld/emulparams/avr32elf_uc3c064c.sh
+--- a/ld/emulparams/avr32elf_uc3c064c.sh
++++ b/ld/emulparams/avr32elf_uc3c064c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c0128c.sh b/ld/emulparams/avr32elf_uc3c0128c.sh
+--- a/ld/emulparams/avr32elf_uc3c0128c.sh
++++ b/ld/emulparams/avr32elf_uc3c0128c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c0256c.sh b/ld/emulparams/avr32elf_uc3c0256c.sh
+--- a/ld/emulparams/avr32elf_uc3c0256c.sh
++++ b/ld/emulparams/avr32elf_uc3c0256c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c0512c.sh b/ld/emulparams/avr32elf_uc3c0512c.sh
+--- a/ld/emulparams/avr32elf_uc3c0512c.sh
++++ b/ld/emulparams/avr32elf_uc3c0512c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c164c.sh b/ld/emulparams/avr32elf_uc3c164c.sh
+--- a/ld/emulparams/avr32elf_uc3c164c.sh
++++ b/ld/emulparams/avr32elf_uc3c164c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c1128c.sh b/ld/emulparams/avr32elf_uc3c1128c.sh
+--- a/ld/emulparams/avr32elf_uc3c1128c.sh
++++ b/ld/emulparams/avr32elf_uc3c1128c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c1256c.sh b/ld/emulparams/avr32elf_uc3c1256c.sh
+--- a/ld/emulparams/avr32elf_uc3c1256c.sh
++++ b/ld/emulparams/avr32elf_uc3c1256c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c1512c.sh b/ld/emulparams/avr32elf_uc3c1512c.sh
+--- a/ld/emulparams/avr32elf_uc3c1512c.sh
++++ b/ld/emulparams/avr32elf_uc3c1512c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c264c.sh b/ld/emulparams/avr32elf_uc3c264c.sh
+--- a/ld/emulparams/avr32elf_uc3c264c.sh
++++ b/ld/emulparams/avr32elf_uc3c264c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c2128c.sh b/ld/emulparams/avr32elf_uc3c2128c.sh
+--- a/ld/emulparams/avr32elf_uc3c2128c.sh
++++ b/ld/emulparams/avr32elf_uc3c2128c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c2256c.sh b/ld/emulparams/avr32elf_uc3c2256c.sh
+--- a/ld/emulparams/avr32elf_uc3c2256c.sh
++++ b/ld/emulparams/avr32elf_uc3c2256c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_uc3c2512c.sh b/ld/emulparams/avr32elf_uc3c2512c.sh
+--- a/ld/emulparams/avr32elf_uc3c2512c.sh
++++ b/ld/emulparams/avr32elf_uc3c2512c.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
+diff -ruN a/ld/emulparams/avr32elf_ap7000.sh b/ld/emulparams/avr32elf_ap7000.sh
+--- a/ld/emulparams/avr32elf_ap7000.sh
++++ b/ld/emulparams/avr32elf_ap7000.sh
+@@ -0,0 +1,4 @@
++# ld/configure sources emulparams/${emulation}.sh by name.
++# Linker scripts are generated from avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
