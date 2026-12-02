@@ -66,7 +66,9 @@ Published tags are the names in [`image-tags`](image-tags) for the commit that w
 
 `binutils-2.25.1` keeps that same GCC 4.4.7 and Newlib 1.16.0 and builds them with Binutils 2.25.1, so a later compiler has an assembler and linker to land on. Its codegen oracle compares the official mnemonic baseline. `3.4.3.820` and `official` stay on Binutils 2.23.1.
 
-`gcc-4.9` is GCC 4.9.4 and Binutils 2.25.1, still with Newlib 1.16.0. It accepts C++11. Its oracle checks the UC3 contract (alignment, soft-float, interrupts, `crt0`, `setjmp`, `memcpy`), links a C++11 program built with `-fno-exceptions -fno-rtti`, and links one setjmp/longjmp `throw` / `catch`. Those checks do not require the mnemonic summaries to match GCC 4.4.7. C++14 and a newer C library are later.
+`gcc-4.9` is GCC 4.9.4 and Binutils 2.25.1, still with Newlib 1.16.0. It accepts C++11. Its oracle checks the UC3 contract (alignment, soft-float, interrupts, `crt0`, `setjmp`, `memcpy`), links a C++11 program built with `-fno-exceptions -fno-rtti`, and links one setjmp/longjmp `throw` / `catch`. Its mnemonic snapshot is `oracle/baseline-gcc49`. C++14 and a newer C library are later.
+
+`binutils-2.30` keeps that GCC 4.9.4 backend and Newlib 1.16.0 and builds them with Binutils 2.30, the release that was current when GCC 6.5 shipped. Its codegen oracle compares `oracle/baseline-gcc49`. `gcc-4.9` stays on Binutils 2.25.1.
 
 Git tag `v3.4.3.820` is the source snapshot for that image. Pushing `main`, pushing a `v*` tag, or running the workflow by hand publishes whatever [`image-tags`](image-tags) lists on that commit. A later port lists its own tags and leaves `3.4.3.820` off the list, so it does not replace the official image. Re-run the workflow on git tag `v3.4.3.820` to publish the official image again.
 

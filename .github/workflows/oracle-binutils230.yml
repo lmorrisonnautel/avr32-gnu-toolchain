@@ -1,0 +1,49 @@
+name: Codegen oracle binutils230
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Docker image binutils230"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Pull the binutils-2.30 image
+        run: |
+          image="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]'):binutils-2.30"
+          for _ in $(seq 1 50); do
+            docker pull "${image}" && exit 0
+            sleep 30
+          done
+          exit 1
+
+      - name: Compile the corpus
+        run: |
+          image="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]'):binutils-2.30"
+          docker run --rm \
+            -v "${PWD}/oracle:/oracle" \
+            -w /oracle \
+            -e ORACLE_PROFILE=gcc49 \
+            --entrypoint /bin/bash \
+            "${image}" \
+            /oracle/check.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oracle-binutils230-output
+          path: |
+            oracle/baseline-gcc49
+            oracle/out
+          if-no-files-found: ignore

@@ -1,0 +1,60 @@
+# syntax=docker/dockerfile:1
+
+# GCC 4.9.4 and Newlib 1.16.0, with Binutils 2.30 instead of 2.25.1.
+# Published as binutils-2.30. gcc-4.9 stays on Binutils 2.25.1.
+FROM debian:bookworm-slim AS sources
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /sources
+COPY sources.list /tmp/official-sources.list
+COPY sources.binutils230.list /tmp/sources.binutils230.list
+COPY sources.gcc49.list /tmp/sources.gcc49.list
+COPY scripts/download-sources.sh /sources/download-sources.sh
+RUN grep -v -e 'binutils-2.23.1.tar.bz2' -e 'gcc-4.4.7.tar.bz2' /tmp/official-sources.list > /sources/sources.list \
+    && cat /tmp/sources.binutils230.list /tmp/sources.gcc49.list >> /sources/sources.list \
+    && chmod +x /sources/download-sources.sh \
+    && /sources/download-sources.sh
+
+FROM debian/eol:jessie AS build
+ENV DEBIAN_FRONTEND=noninteractive
+RUN printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99no-check-valid-until \
+    && apt-get update \
+    && apt-get install -y --force-yes \
+        build-essential \
+        perl \
+        m4 \
+        gawk \
+        bison \
+        flex \
+        help2man \
+        zlib1g-dev \
+        patch \
+        bzip2 \
+        xz-utils \
+        file \
+        unzip \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=sources /sources /sources
+COPY scripts/build-toolchain.sh /sources/build-toolchain.sh
+COPY scripts/with-binutils-2.30.sh /sources/with-binutils-2.30.sh
+COPY patches/binutils-2.30 /sources/extra-patches/binutils
+COPY patches/gcc-4.9 /sources/extra-patches/gcc
+RUN chmod +x /sources/with-binutils-2.30.sh && /sources/with-binutils-2.30.sh
+
+FROM debian:bookworm-slim
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends make libstdc++6 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /opt/avr32 /opt/avr32
+ENV PATH="/opt/avr32/bin:${PATH}"
+WORKDIR /src
+COPY scripts/smoke.sh /tmp/smoke.sh
+RUN chmod +x /tmp/smoke.sh && /tmp/smoke.sh && rm -f /tmp/smoke.sh
+LABEL org.opencontainers.image.title="AVR32 GNU toolchain binutils-2.30" \
+      org.opencontainers.image.description="AVR32 GCC 4.9.4 and Newlib 1.16.0 built with Binutils 2.30" \
+      org.opencontainers.image.source="https://github.com/lmorrisonnautel/avr32-gnu-toolchain" \
+      org.opencontainers.image.licenses="MIT"
+CMD ["avr32-gcc", "--version"]
