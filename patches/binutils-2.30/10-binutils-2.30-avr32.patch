@@ -49,18 +49,6 @@ diff -ruN a/bfd/archures.c b/bfd/archures.c
      &bfd_bfin_arch,
      &bfd_cr16_arch,
      &bfd_cr16c_arch,
-diff -ruN a/bfd/compress.c b/bfd/compress.c
---- a/bfd/compress.c
-+++ b/bfd/compress.c
-@@ -319,7 +319,7 @@
- 	return FALSE;
-       if (p == NULL)
- 	{
--	  p = (bfd_byte *) bfd_malloc (sz);
-+	  p = (bfd_byte *) bfd_malloc (sec->rawsize > sec->size ? sec->rawsize : sec->size);
- 	  if (p == NULL)
- 	    return FALSE;
- 	  *ptr = p;
 diff -ruN a/bfd/config.bfd b/bfd/config.bfd
 --- a/bfd/config.bfd
 +++ b/bfd/config.bfd
@@ -146,29 +134,18 @@ diff -ruN a/bfd/cpu-avr32.c b/bfd/cpu-avr32.c
 diff -ruN a/bfd/elf-bfd.h b/bfd/elf-bfd.h
 --- a/bfd/elf-bfd.h
 +++ b/bfd/elf-bfd.h
-@@ -487,6 +487,7 @@
-   ARC_ELF_DATA,
-   ARM_ELF_DATA,
-   AVR_ELF_DATA,
+@@ -519,6 +519,7 @@
+   TILEGX_ELF_DATA,
+   TILEPRO_ELF_DATA,
+   RISCV_ELF_DATA,
 +  AVR32_ELF_DATA,
-   BFIN_ELF_DATA,
-   CRIS_ELF_DATA,
-   FRV_ELF_DATA,
-@@ -1867,6 +1868,10 @@
-   /* Used by find_nearest_line entry point.  */
-   void *line_info;
- 
-+  /* Used by AVR32 ELF relaxation code.  Contains an array of pointers
-+     for each local symbol to the fragment where it is defined.  */
-+  struct fragment **local_sym_frag;
-+
-   /* A place to stash dwarf1 info for this bfd.  */
-   struct dwarf1_debug *dwarf1_find_line_info;
+   GENERIC_ELF_DATA
+ };
  
 diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 --- a/bfd/elf32-avr32.c
 +++ b/bfd/elf32-avr32.c
-@@ -0,0 +1,3912 @@
+@@ -0,0 +1,3928 @@
 +/* AVR32-specific support for 32-bit ELF.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +
@@ -485,7 +462,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  /* Record which frag (if any) contains the symbol.  This is used
 +     during relaxation in order to avoid having to update all symbols
 +     whenever we move something.  For local symbols, this information
-+     is in the local_sym_frag member of struct elf_obj_tdata.  */
++     is in the local_sym_frag member of struct elf_avr32_obj_tdata.  */
 +  struct fragment *sym_frag;
 +};
 +#define avr32_elf_hash_entry(ent) ((struct elf_avr32_link_hash_entry *)(ent))
@@ -739,7 +716,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  pr_debug("(2) check relocs for %s:<%s> (size 0x%lx)\n",
 +	   abfd->filename, sec->name, sec->size);
 +
-+  if (info->relocatable)
++  if (bfd_link_relocatable (info))
 +    return TRUE;
 +
 +  dynobj = elf_hash_table(info)->dynobj;
@@ -789,10 +766,9 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	case R_AVR32_GOTCALL:
 +	  if (rel->r_addend)
 +	    {
-+	      if (info->callbacks->reloc_dangerous
-+		  (info, _("Non-zero addend on GOT-relative relocation"),
-+		   abfd, sec, rel->r_offset) == FALSE)
-+		return FALSE;
++	      info->callbacks->reloc_dangerous
++		(info, _("Non-zero addend on GOT-relative relocation"),
++		 abfd, sec, rel->r_offset);
 +	    }
 +	  /* fall through */
 +	case R_AVR32_GOTPC:
@@ -804,7 +780,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	case R_AVR32_32:
 +	  /* We may need to create .rela.dyn later on.  */
 +	  if (dynobj == NULL
-+	      && (info->shared || h != NULL)
++	      && (bfd_link_dll (info) || h != NULL)
 +	      && (sec->flags & SEC_ALLOC))
 +	    elf_hash_table(info)->dynobj = dynobj = abfd;
 +	  break;
@@ -866,7 +842,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	  break;
 +
 +	case R_AVR32_32:
-+	  if ((info->shared || h != NULL)
++	  if ((bfd_link_dll (info) || h != NULL)
 +	      && (sec->flags & SEC_ALLOC))
 +	    {
 +	      if (htab->srelgot == NULL)
@@ -930,7 +906,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +
 +  /* Make sure we know what is going on here.  */
 +  BFD_ASSERT (dynobj != NULL
-+	      && (h->u.weakdef != NULL
++	      && (h->is_weakalias
 +		  || (h->def_dynamic
 +		      && h->ref_regular
 +		      && !h->def_regular)));
@@ -938,11 +914,10 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  /* We don't want dynamic relocations in read-only sections. */
 +  if (havr->readonly_reloc_sec)
 +    {
-+      if (info->callbacks->reloc_dangerous
-+	  (info, _("dynamic relocation in read-only section"),
-+	   havr->readonly_reloc_sec->owner, havr->readonly_reloc_sec,
-+	   havr->readonly_reloc_offset) == FALSE)
-+	return FALSE;
++      info->callbacks->reloc_dangerous
++	(info, _("dynamic relocation in read-only section"),
++	 havr->readonly_reloc_sec->owner, havr->readonly_reloc_sec,
++	 havr->readonly_reloc_offset);
 +    }
 +
 +  /* If this is a function, create a stub if possible and set the
@@ -974,12 +949,14 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  /* If this is a weak symbol, and there is a real definition, the
 +     processor independent code will have arranged for us to see the
 +     real definition first, and we can just use the same value.  */
-+  if (h->u.weakdef != NULL)
++  if (h->is_weakalias)
 +    {
-+      BFD_ASSERT(h->u.weakdef->root.type == bfd_link_hash_defined
-+		 || h->u.weakdef->root.type == bfd_link_hash_defweak);
-+      h->root.u.def.section = h->u.weakdef->root.u.def.section;
-+      h->root.u.def.value = h->u.weakdef->root.u.def.value;
++      struct elf_link_hash_entry *def = weakdef (h);
++
++      BFD_ASSERT (def->root.type == bfd_link_hash_defined
++		  || def->root.type == bfd_link_hash_defweak);
++      h->root.u.def.section = def->root.u.def.section;
++      h->root.u.def.value = def->root.u.def.value;
 +      return TRUE;
 +    }
 +
@@ -1080,7 +1057,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	  break;
 +
 +	case R_AVR32_32:
-+	  if (info->shared || h)
++	  if (bfd_link_dll (info) || h)
 +	    {
 +	      if (h)
 +		h->possibly_dynamic_relocs--;
@@ -1249,7 +1226,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	 symbol is forced local or -Bsymbolic is used.  Others need
 +	 relocs for everything that is not guaranteed to be defined in
 +	 a regular object.  */
-+      if ((info->shared
++      if ((bfd_link_dll (info)
 +	   && !info->symbolic
 +	   && h->dynindx != -1)
 +	  || (htab->root.dynamic_sections_created
@@ -1259,7 +1236,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +    }
 +
 +  if (havr->possibly_dynamic_relocs
-+      && (info->shared
++      && (bfd_link_dll (info)
 +	  || (elf_hash_table(info)->dynamic_sections_created
 +	      && h->def_dynamic
 +	      && !h->def_regular)))
@@ -1296,7 +1273,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +    {
 +      /* Initialize the contents of the .interp section to the name of
 +	 the dynamic loader */
-+      if (info->executable)
++      if (bfd_link_executable (info))
 +	{
 +	  s = bfd_get_section_by_name(dynobj, ".interp");
 +	  BFD_ASSERT(s != NULL);
@@ -1361,7 +1338,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +    assign_got_offsets(htab);
 +
 +  /* Allocate space for local sym dynamic relocs */
-+  BFD_ASSERT(htab->local_dynamic_relocs == 0 || info->shared);
++  BFD_ASSERT(htab->local_dynamic_relocs == 0 || bfd_link_dll (info));
 +  if (htab->local_dynamic_relocs)
 +    htab->srelgot->size += (htab->local_dynamic_relocs
 +			    * sizeof(Elf32_External_Rela));
@@ -1421,7 +1398,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +      if (!add_dynamic_entry(DT_AVR32_GOTSZ, 0))
 +	return FALSE;
 +
-+      if (info->executable)
++      if (bfd_link_executable (info))
 +	{
 +	  if (!add_dynamic_entry(DT_DEBUG, 0))
 +	    return FALSE;
@@ -2217,9 +2194,8 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +    {
 +      if (!(elf_elfheader(abfd)->e_flags & EF_AVR32_LINKRELAX))
 +	{
-+	  if (!(*info->callbacks->warning)
-+	      (info, _("input is not relaxable"), NULL, abfd, NULL, 0))
-+	    return FALSE;
++	  (*info->callbacks->warning)
++	    (info, _("input is not relaxable"), NULL, abfd, NULL, 0);
 +	  continue;
 +	}
 +
@@ -2295,7 +2271,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +      local_sym_frag = bfd_zalloc(abfd, sym_count * sizeof(struct fragment *));
 +      if (!local_sym_frag)
 +	return FALSE;
-+      elf_tdata(abfd)->local_sym_frag = local_sym_frag;
++      avr32_elf_tdata(abfd)->local_sym_frag = local_sym_frag;
 +
 +      isymbuf = retrieve_local_syms(abfd, info->keep_memory);
 +      if (!isymbuf)
@@ -2428,7 +2404,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +    goto out;
 +
 +  local_got_ents = elf_local_got_ents(abfd);
-+  local_sym_frag = elf_tdata(abfd)->local_sym_frag;
++  local_sym_frag = avr32_elf_tdata(abfd)->local_sym_frag;
 +
 +  RDBG("size_frags: %s<%s>\n  vma: 0x%08lx, size: 0x%08lx\n",
 +       abfd->filename, sec->name,
@@ -2580,7 +2556,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +		  RDBG("(undef)");
 +		  defined = FALSE;
 +		}
-+	      else if ((info->shared && !info->symbolic && h->dynindx != -1)
++	      else if ((bfd_link_dll (info) && !info->symbolic && h->dynindx != -1)
 +		       || (htab->root.dynamic_sections_created
 +			   && h->def_dynamic && !h->def_regular))
 +		{
@@ -2822,7 +2798,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +      if (!isymbuf)
 +	return FALSE;
 +
-+      local_sym_frag = elf_tdata(abfd)->local_sym_frag;
++      local_sym_frag = avr32_elf_tdata(abfd)->local_sym_frag;
 +
 +      for (i = 0; i < sym_count; i++)
 +	{
@@ -2877,7 +2853,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	  r_symndx = ELF_R_SYM(rela->r_info);
 +
 +	  if (r_symndx < symtab_hdr->sh_info)
-+	    sym_frag = elf_tdata(abfd)->local_sym_frag[r_symndx];
++	    sym_frag = avr32_elf_tdata(abfd)->local_sym_frag[r_symndx];
 +	  else
 +	    {
 +	      struct elf_link_hash_entry *h;
@@ -3169,7 +3145,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  struct avr32_relax_data *rd;
 +
 +  *again = FALSE;
-+  if (info->relocatable)
++  if (bfd_link_relocatable (info))
 +    return TRUE;
 +
 +  htab = avr32_elf_hash_table(info);
@@ -3427,7 +3403,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +
 +  /* If we're doing a partial link, we don't have to do anything since
 +     we're using RELA relocations */
-+  if (info->relocatable)
++  if (bfd_link_relocatable (info))
 +    return TRUE;
 +
 +  htab = avr32_elf_hash_table(info);
@@ -3515,10 +3491,9 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	      bfd_boolean err;
 +	      err = (info->unresolved_syms_in_objects == RM_GENERATE_ERROR
 +		     || ELF_ST_VISIBILITY(h->other) != STV_DEFAULT);
-+	      if (!info->callbacks->undefined_symbol
-+		  (info, h->root.root.string, input_bfd,
-+		   input_section, rel->r_offset, err))
-+		return FALSE;
++	      info->callbacks->undefined_symbol
++		(info, h->root.root.string, input_bfd,
++		 input_section, rel->r_offset, err);
 +	      value = 0;
 +	    }
 +
@@ -3546,7 +3521,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	      BFD_ASSERT(offset < sgot->size);
 +	      if (!elf_hash_table(info)->dynamic_sections_created
 +		  || (h->def_regular
-+		      && (!info->shared
++		      && (!bfd_link_dll (info)
 +			  || info->symbolic
 +			  || h->dynindx == -1)))
 +		{
@@ -3611,7 +3586,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	     run-time image will not get any relocs, and undefined
 +	     symbols won't have any either (only weak undefined
 +	     symbols should get this far).  */
-+	  if ((info->shared
++	  if ((bfd_link_dll (info)
 +	       || (elf_hash_table(info)->dynamic_sections_created
 +		   && h != NULL
 +		   && h->def_dynamic
@@ -3707,10 +3682,9 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +		if (*name == '\0')
 +		  name = bfd_section_name(input_bfd, sec);
 +	      }
-+	    if (!((*info->callbacks->reloc_overflow)
-+		  (info, (h ? &h->root : NULL), name, howto->name,
-+		   rel->r_addend, input_bfd, input_section, rel->r_offset)))
-+	      return FALSE;
++	    (*info->callbacks->reloc_overflow)
++	      (info, (h ? &h->root : NULL), name, howto->name,
++	       rel->r_addend, input_bfd, input_section, rel->r_offset);
 +	  }
 +	  break;
 +
@@ -3771,7 +3745,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +	 of a version file, we just want to emit a RELATIVE reloc. The
 +	 entry in the global offset table will already have been
 +	 initialized in the relocate_section function. */
-+      if ((info->shared
++      if ((bfd_link_dll (info)
 +	   && !info->symbolic
 +	   && h->dynindx != -1)
 +	  || (htab->root.dynamic_sections_created
@@ -4028,10 +4002,29 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +}
 +
 +
++struct elf_avr32_obj_tdata
++{
++  struct elf_obj_tdata root;
++
++  /* For each local symbol, the fragment where it is defined.  */
++  struct fragment **local_sym_frag;
++};
++
++#define avr32_elf_tdata(abfd) \
++  ((struct elf_avr32_obj_tdata *) (abfd)->tdata.any)
++
++static bfd_boolean
++avr32_elf_mkobject (bfd *abfd)
++{
++  return bfd_elf_allocate_object (abfd, sizeof (struct elf_avr32_obj_tdata),
++				  AVR32_ELF_DATA);
++}
++
 +#define ELF_ARCH			bfd_arch_avr32
 +#define ELF_MACHINE_CODE		EM_AVR32
 +#define ELF_MACHINE_ALT1	        EM_AVR32_OLD
 +#define ELF_TARGET_ID			AVR32_ELF_DATA
++#define bfd_elf32_mkobject			avr32_elf_mkobject
 +#define ELF_MAXPAGESIZE			1024
 +
 +#define TARGET_BIG_SYM			bfd_elf32_avr32_vec
@@ -4329,18 +4322,6 @@ diff -ruN a/binutils/readelf.c b/binutils/readelf.c
      case EM_CYGNUS_D10V:
      case EM_D10V:
        return reloc_type == 3; /* R_D10V_16.  */
-diff -ruN a/config/override.m4 b/config/override.m4
---- a/config/override.m4
-+++ b/config/override.m4
-@@ -41,7 +41,7 @@
- AC_DEFUN([_GCC_AUTOCONF_VERSION_CHECK],
- [m4_if(m4_defn([_GCC_AUTOCONF_VERSION]),
-   m4_defn([m4_PACKAGE_VERSION]), [],
--  [m4_fatal([Please use exactly Autoconf ]_GCC_AUTOCONF_VERSION[ instead of ]m4_defn([m4_PACKAGE_VERSION])[.])])
-+  [m4_errprintn([Please use exactly Autoconf ]_GCC_AUTOCONF_VERSION[ instead of ]m4_defn([m4_PACKAGE_VERSION])[.])])
- ])
- m4_define([AC_INIT], m4_defn([AC_INIT])[
- _GCC_AUTOCONF_VERSION_CHECK
 diff -ruN a/gas/Makefile.am b/gas/Makefile.am
 --- a/gas/Makefile.am
 +++ b/gas/Makefile.am
@@ -4360,118 +4341,6 @@ diff -ruN a/gas/Makefile.am b/gas/Makefile.am
  	config/tc-bfin.h \
  	config/tc-cr16.h \
  	config/tc-cris.h \
-diff -ruN a/gas/as.c b/gas/as.c
---- a/gas/as.c
-+++ b/gas/as.c
-@@ -489,10 +489,10 @@
-        the end of the preceding line so that it is simpler to
-        selectively add and remove lines from this list.  */
-     {"alternate", no_argument, NULL, OPTION_ALTERNATE}
--    /* The entry for "a" is here to prevent getopt_long_only() from
--       considering that -a is an abbreviation for --alternate.  This is
--       necessary because -a=<FILE> is a valid switch but getopt would
--       normally reject it since --alternate does not take an argument.  */
-+    /* The next two entries are here to prevent getopt_long_only() from
-+       considering that -a or -al is an abbreviation for --alternate.
-+       This is necessary because -a=<FILE> is a valid switch but getopt
-+       would normally reject it since --alternate does not take an argument.  */
-     ,{"a", optional_argument, NULL, 'a'}
-     /* Handle -al=<FILE>.  */
-     ,{"al", optional_argument, NULL, OPTION_AL}
-@@ -927,8 +927,15 @@
- 	case 'a':
- 	  if (optarg)
- 	    {
--	      if (optarg != old_argv[optind] && optarg[-1] == '=')
-+	      /* If optarg is part of the -a switch and not a separate argument
-+		 in its own right, then scan backwards to the just after the -a.
-+		 This means skipping over both '=' and 'l' which might have been
-+		 taken to be part of the -a switch itself.  */
-+	      if (optarg != old_argv[optind])
-+		{
-+		  while (optarg[-1] == '=' || optarg[-1] == 'l')
- 		--optarg;
-+		}
- 
- 	      if (md_parse_option (optc, optarg) != 0)
- 		break;
-@@ -1063,7 +1070,7 @@
- {
-   output_file_close (out_file_name);
-   if (!keep_it)
--    unlink_if_ordinary (out_file_name);
-+    unlink (out_file_name);
- }
- 
- /* The interface between the macro code and gas expression handling.  */
-diff -ruN a/gas/as.h b/gas/as.h
---- a/gas/as.h
-+++ b/gas/as.h
-@@ -86,6 +86,7 @@
- #define __PRETTY_FUNCTION__  ((char *) NULL)
- #endif
- #define gas_assert(P)	((void) ((P) ? 0 : (abort (), 0)))
-+#define assert(P)	gas_assert(P)
- #undef abort
- #define abort()		as_abort (__FILE__, __LINE__, __PRETTY_FUNCTION__)
- 
-diff -ruN a/gas/atof-generic.c b/gas/atof-generic.c
---- a/gas/atof-generic.c
-+++ b/gas/atof-generic.c
-@@ -120,6 +120,21 @@
- 
-   switch (first_digit[0])
-     {
-+    case 's':
-+    case 'S':
-+    case 'q':
-+    case 'Q':
-+      if (!strncasecmp ("nan", first_digit+1, 3))
-+	{
-+	  address_of_generic_floating_point_number->sign = 0;
-+	  address_of_generic_floating_point_number->exponent = 0;
-+	  address_of_generic_floating_point_number->leader =
-+	    address_of_generic_floating_point_number->low;
-+	  *address_of_string_pointer = first_digit + 4;
-+	  return 0;
-+	}
-+      break;
-+
-     case 'n':
-     case 'N':
-       if (!strncasecmp ("nan", first_digit, 3))
-diff -ruN a/gas/config/atof-vax.c b/gas/config/atof-vax.c
---- a/gas/config/atof-vax.c
-+++ b/gas/config/atof-vax.c
-@@ -267,9 +267,27 @@
- 	  int exponent_skippage;
- 	  LITTLENUM_TYPE word1;
- 
--	  /* JF: Deal with new Nan, +Inf and -Inf codes.  */
-+    	  /* JF: Deal with new +/-(q/Q/s/S)Nan, +Inf and -Inf codes.  */
- 	  if (f->sign != '-' && f->sign != '+')
- 	    {
-+          if (f->sign == 0)
-+            {
-+              /* All NaNs are 0.  */
-+              memset (words, 0x00, sizeof (LITTLENUM_TYPE) * precision);
-+            }
-+          else if (f->sign == 'P')
-+            {
-+              /* Positive Infinity.  */
-+              memset (words, 0xff, sizeof (LITTLENUM_TYPE) * precision);
-+              words[0] &= 0x7fff;
-+            }
-+          else if (f->sign == 'N')
-+            {
-+              /* Negative Infinity.  */
-+              memset (words, 0x00, sizeof (LITTLENUM_TYPE) * precision);
-+              words[0] = 0x0080;
-+            }
-+          else
- 	      make_invalid_floating_point_number (words);
- 	      return return_value;
- 	    }
 diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 --- a/gas/config/tc-avr32.c
 +++ b/gas/config/tc-avr32.c
@@ -5601,7 +5470,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +  pr_debug("parse_intreg: `%s'\n", str);
 +
 +  regid = avr32_parse_intreg(str);
-+  assert(regid >= 0);
++  gas_assert(regid >= 0);
 +
 +  slot = current_insn.next_slot++;
 +  current_insn.field_value[slot].value = regid;
@@ -5646,7 +5515,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +
 +  c = *p, *p = 0;
 +  regid = avr32_parse_intreg(str);
-+  assert(regid >= 0);
++  gas_assert(regid >= 0);
 +  *p = c;
 +
 +  if (c)
@@ -5699,10 +5568,10 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +
 +  c = *p, *p = 0;
 +  regid = avr32_parse_intreg(str);
-+  assert(regid >= 0);
++  gas_assert(regid >= 0);
 +  *p = c;
 +
-+  assert(c == ':');
++  gas_assert(c == ':');
 +
 +  if (op->align_order)
 +    {
@@ -5835,11 +5704,11 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +    if (*p == '[')
 +      break;
 +
-+  assert(*p);
++  gas_assert(*p);
 +
 +  c = *p, *p = 0;
 +  regid = avr32_parse_intreg(str);
-+  assert(regid >= 0);
++  gas_assert(regid >= 0);
 +  *p = c;
 +
 +  slot = current_insn.next_slot++;
@@ -5850,11 +5719,11 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +    if (*end == ']' || *end == '<')
 +      break;
 +
-+  assert(*end);
++  gas_assert(*end);
 +
 +  c = *end, *end = 0;
 +  regid = avr32_parse_intreg(p);
-+  assert(regid >= 0);
++  gas_assert(regid >= 0);
 +  *end = c;
 +
 +  slot = current_insn.next_slot++;
@@ -5873,7 +5742,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +	if (*end == ']')
 +	  break;
 +
-+      assert(*end == ']');
++      gas_assert(*end == ']');
 +
 +      c = *end, *end = 0;
 +      save = input_line_pointer;
@@ -5903,11 +5772,11 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +    if (*p == '[')
 +      break;
 +
-+  assert(*p);
++  gas_assert(*p);
 +
 +  c = *p, *p = 0;
 +  regid = avr32_parse_intreg(str);
-+  assert(regid >= 0);
++  gas_assert(regid >= 0);
 +  *p = c;
 +
 +  slot = current_insn.next_slot++;
@@ -5918,7 +5787,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +    if (*end == '<')
 +      break;
 +
-+  assert(*end);
++  gas_assert(*end);
 +
 +  c = *end, *end = 0;
 +  parse_intreg_part(op, p, opindex);
@@ -5988,7 +5857,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +    if (*str == '[')
 +      break;
 +
-+  assert(*str);
++  gas_assert(*str);
 +
 +  for (p = ++str; *p; p++)
 +    if (*p == ']')
@@ -6912,8 +6781,8 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +{
 +  int growth = 0;
 +
-+  assert(fragP);
-+  assert(fragP->fr_symbol);
++  gas_assert(fragP);
++  gas_assert(fragP->fr_symbol);
 +
 +  if (fragP->tc_frag_data.force_extended
 +      || need_reloc(fragP->fr_symbol, segment, fragP->tc_frag_data.pcrel))
@@ -7542,7 +7411,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +      r_type = BFD_RELOC_AVR32_CPCALL;
 +      symbol = fragP->tc_frag_data.pool->symbol;
 +      offset = fragP->tc_frag_data.pool->literals[fragP->tc_frag_data.pool_entry].offset;
-+      assert(fragP->tc_frag_data.pool->literals[fragP->tc_frag_data.pool_entry].refcount > 0);
++      gas_assert(fragP->tc_frag_data.pool->literals[fragP->tc_frag_data.pool_entry].refcount > 0);
 +      pcrel = 1;
 +      align = 2;
 +      break;
@@ -7553,7 +7422,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +      r_type = BFD_RELOC_AVR32_GOT18SW;
 +      break;
 +    case CALL_SUBTYPE_MCALL_LARGE:
-+      assert(fragP->fr_var == 10);
++      gas_assert(fragP->fr_var == 10);
 +      /* ld.w lr, r6[lr << 2] */
 +      opc = &avr32_opc_table[AVR32_OPC_LD_W5];
 +      bfd_putb32(opc->value, p + 4);
@@ -7766,7 +7635,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +	  char c;
 +
 +	  optype = syntax->operand[i];
-+	  assert(optype < AVR32_NR_OPERANDS);
++	  gas_assert(optype < AVR32_NR_OPERANDS);
 +	  op = &avr32_operand_table[optype];
 +
 +	  for (p = str; *p; p++)
@@ -7792,7 +7661,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +	}
 +
 +      optype = syntax->operand[i];
-+      assert(optype < AVR32_NR_OPERANDS);
++      gas_assert(optype < AVR32_NR_OPERANDS);
 +      op = &avr32_operand_table[optype];
 +
 +      if (!op->match(str))
@@ -7807,7 +7676,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +      char *p;
 +      char c;
 +
-+      assert(optype < AVR32_NR_OPERANDS);
++      gas_assert(optype < AVR32_NR_OPERANDS);
 +      op = &avr32_operand_table[optype];
 +
 +      for (p = str; *p; p++)
@@ -7862,7 +7731,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +	    if (*p == ',')
 +	      break;
 +
-+	  assert(p != str);
++	  gas_assert(p != str);
 +
 +	  c = *p, *p = 0;
 +	  op->parse(op, str, i);
@@ -7892,7 +7761,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +	    if (*p == ',')
 +	      break;
 +
-+	  assert(p != str);
++	  gas_assert(p != str);
 +
 +	  c = *p, *p = 0;
 +	  op->parse(op, str, i);
@@ -7917,7 +7786,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +  int will_relax = 0;
 +  char *buf;
 +
-+  assert(current_insn.next_slot == opc->nr_fields);
++  gas_assert(current_insn.next_slot == opc->nr_fields);
 +
 +  pr_debug("%s:%d: finish_insn: trying opcode %d\n",
 +	   frag_now->fr_file, frag_now->fr_line, opc->id);
@@ -7996,7 +7865,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +    }
 +  else
 +    {
-+      assert(avr32_rs_size(opc_initial_substate(opc)) == 0);
++      gas_assert(avr32_rs_size(opc_initial_substate(opc)) == 0);
 +
 +      /* Make sure we always have room for another whole word, as the ifield
 +	 inserters can only write words. */
@@ -8005,7 +7874,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +      dwarf2_emit_insn(opc->size);
 +    }
 +
-+  assert(!(opc->value & ~opc->mask));
++  gas_assert(!(opc->value & ~opc->mask));
 +
 +  pr_debug("inserting opcode: 0x%lx\n", opc->value);
 +  bfd_putb32(opc->value, buf);
@@ -8021,7 +7890,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +      f->insert(f, buf, fd->value >> fd->align_order);
 +    }
 +
-+  assert(will_relax || !current_insn.immediate.X_add_symbol);
++  gas_assert(will_relax || !current_insn.immediate.X_add_symbol);
 +  return NULL;
 +}
 +
@@ -8504,7 +8373,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +  offsetT value = 0, fx_offset;
 +  bfd_boolean apply = FALSE;
 +
-+  assert(this_segment != absolute_section);
++  gas_assert(this_segment != absolute_section);
 +
 +  if (fixP->fx_r_type >= BFD_RELOC_UNUSED)
 +    {
@@ -19205,6 +19074,663 @@ diff -ruN a/ld/emulparams/avr32elf.sh b/ld/emulparams/avr32elf.sh
 +    ;;
 +
 +esac
+diff -ruN a/ld/emulparams/avr32elf_ap7000.sh b/ld/emulparams/avr32elf_ap7000.sh
+--- a/ld/emulparams/avr32elf_ap7000.sh
++++ b/ld/emulparams/avr32elf_ap7000.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_ap7001.sh b/ld/emulparams/avr32elf_ap7001.sh
+--- a/ld/emulparams/avr32elf_ap7001.sh
++++ b/ld/emulparams/avr32elf_ap7001.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_ap7002.sh b/ld/emulparams/avr32elf_ap7002.sh
+--- a/ld/emulparams/avr32elf_ap7002.sh
++++ b/ld/emulparams/avr32elf_ap7002.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_ap7200.sh b/ld/emulparams/avr32elf_ap7200.sh
+--- a/ld/emulparams/avr32elf_ap7200.sh
++++ b/ld/emulparams/avr32elf_ap7200.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_mxt1664eng.sh b/ld/emulparams/avr32elf_mxt1664eng.sh
+--- a/ld/emulparams/avr32elf_mxt1664eng.sh
++++ b/ld/emulparams/avr32elf_mxt1664eng.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_mxt1664s.sh b/ld/emulparams/avr32elf_mxt1664s.sh
+--- a/ld/emulparams/avr32elf_mxt1664s.sh
++++ b/ld/emulparams/avr32elf_mxt1664s.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_mxt2952t.sh b/ld/emulparams/avr32elf_mxt2952t.sh
+--- a/ld/emulparams/avr32elf_mxt2952t.sh
++++ b/ld/emulparams/avr32elf_mxt2952t.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_mxt540e.sh b/ld/emulparams/avr32elf_mxt540e.sh
+--- a/ld/emulparams/avr32elf_mxt540e.sh
++++ b/ld/emulparams/avr32elf_mxt540e.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_mxt768e.sh b/ld/emulparams/avr32elf_mxt768e.sh
+--- a/ld/emulparams/avr32elf_mxt768e.sh
++++ b/ld/emulparams/avr32elf_mxt768e.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc128d3.sh b/ld/emulparams/avr32elf_uc128d3.sh
+--- a/ld/emulparams/avr32elf_uc128d3.sh
++++ b/ld/emulparams/avr32elf_uc128d3.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc128d4.sh b/ld/emulparams/avr32elf_uc128d4.sh
+--- a/ld/emulparams/avr32elf_uc128d4.sh
++++ b/ld/emulparams/avr32elf_uc128d4.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc128l3u.sh b/ld/emulparams/avr32elf_uc128l3u.sh
+--- a/ld/emulparams/avr32elf_uc128l3u.sh
++++ b/ld/emulparams/avr32elf_uc128l3u.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc128l4u.sh b/ld/emulparams/avr32elf_uc128l4u.sh
+--- a/ld/emulparams/avr32elf_uc128l4u.sh
++++ b/ld/emulparams/avr32elf_uc128l4u.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc128l5.sh b/ld/emulparams/avr32elf_uc128l5.sh
+--- a/ld/emulparams/avr32elf_uc128l5.sh
++++ b/ld/emulparams/avr32elf_uc128l5.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc256l3u.sh b/ld/emulparams/avr32elf_uc256l3u.sh
+--- a/ld/emulparams/avr32elf_uc256l3u.sh
++++ b/ld/emulparams/avr32elf_uc256l3u.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc256l4u.sh b/ld/emulparams/avr32elf_uc256l4u.sh
+--- a/ld/emulparams/avr32elf_uc256l4u.sh
++++ b/ld/emulparams/avr32elf_uc256l4u.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a0128.sh b/ld/emulparams/avr32elf_uc3a0128.sh
+--- a/ld/emulparams/avr32elf_uc3a0128.sh
++++ b/ld/emulparams/avr32elf_uc3a0128.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a0256.sh b/ld/emulparams/avr32elf_uc3a0256.sh
+--- a/ld/emulparams/avr32elf_uc3a0256.sh
++++ b/ld/emulparams/avr32elf_uc3a0256.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a0512.sh b/ld/emulparams/avr32elf_uc3a0512.sh
+--- a/ld/emulparams/avr32elf_uc3a0512.sh
++++ b/ld/emulparams/avr32elf_uc3a0512.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a0512es.sh b/ld/emulparams/avr32elf_uc3a0512es.sh
+--- a/ld/emulparams/avr32elf_uc3a0512es.sh
++++ b/ld/emulparams/avr32elf_uc3a0512es.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a1128.sh b/ld/emulparams/avr32elf_uc3a1128.sh
+--- a/ld/emulparams/avr32elf_uc3a1128.sh
++++ b/ld/emulparams/avr32elf_uc3a1128.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a1256.sh b/ld/emulparams/avr32elf_uc3a1256.sh
+--- a/ld/emulparams/avr32elf_uc3a1256.sh
++++ b/ld/emulparams/avr32elf_uc3a1256.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a1512.sh b/ld/emulparams/avr32elf_uc3a1512.sh
+--- a/ld/emulparams/avr32elf_uc3a1512.sh
++++ b/ld/emulparams/avr32elf_uc3a1512.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a1512es.sh b/ld/emulparams/avr32elf_uc3a1512es.sh
+--- a/ld/emulparams/avr32elf_uc3a1512es.sh
++++ b/ld/emulparams/avr32elf_uc3a1512es.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a3128.sh b/ld/emulparams/avr32elf_uc3a3128.sh
+--- a/ld/emulparams/avr32elf_uc3a3128.sh
++++ b/ld/emulparams/avr32elf_uc3a3128.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a3128s.sh b/ld/emulparams/avr32elf_uc3a3128s.sh
+--- a/ld/emulparams/avr32elf_uc3a3128s.sh
++++ b/ld/emulparams/avr32elf_uc3a3128s.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a3256.sh b/ld/emulparams/avr32elf_uc3a3256.sh
+--- a/ld/emulparams/avr32elf_uc3a3256.sh
++++ b/ld/emulparams/avr32elf_uc3a3256.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a3256s.sh b/ld/emulparams/avr32elf_uc3a3256s.sh
+--- a/ld/emulparams/avr32elf_uc3a3256s.sh
++++ b/ld/emulparams/avr32elf_uc3a3256s.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a364.sh b/ld/emulparams/avr32elf_uc3a364.sh
+--- a/ld/emulparams/avr32elf_uc3a364.sh
++++ b/ld/emulparams/avr32elf_uc3a364.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a364s.sh b/ld/emulparams/avr32elf_uc3a364s.sh
+--- a/ld/emulparams/avr32elf_uc3a364s.sh
++++ b/ld/emulparams/avr32elf_uc3a364s.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a4128.sh b/ld/emulparams/avr32elf_uc3a4128.sh
+--- a/ld/emulparams/avr32elf_uc3a4128.sh
++++ b/ld/emulparams/avr32elf_uc3a4128.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a4128s.sh b/ld/emulparams/avr32elf_uc3a4128s.sh
+--- a/ld/emulparams/avr32elf_uc3a4128s.sh
++++ b/ld/emulparams/avr32elf_uc3a4128s.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a4256.sh b/ld/emulparams/avr32elf_uc3a4256.sh
+--- a/ld/emulparams/avr32elf_uc3a4256.sh
++++ b/ld/emulparams/avr32elf_uc3a4256.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a4256s.sh b/ld/emulparams/avr32elf_uc3a4256s.sh
+--- a/ld/emulparams/avr32elf_uc3a4256s.sh
++++ b/ld/emulparams/avr32elf_uc3a4256s.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a464.sh b/ld/emulparams/avr32elf_uc3a464.sh
+--- a/ld/emulparams/avr32elf_uc3a464.sh
++++ b/ld/emulparams/avr32elf_uc3a464.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3a464s.sh b/ld/emulparams/avr32elf_uc3a464s.sh
+--- a/ld/emulparams/avr32elf_uc3a464s.sh
++++ b/ld/emulparams/avr32elf_uc3a464s.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b0128.sh b/ld/emulparams/avr32elf_uc3b0128.sh
+--- a/ld/emulparams/avr32elf_uc3b0128.sh
++++ b/ld/emulparams/avr32elf_uc3b0128.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b0256.sh b/ld/emulparams/avr32elf_uc3b0256.sh
+--- a/ld/emulparams/avr32elf_uc3b0256.sh
++++ b/ld/emulparams/avr32elf_uc3b0256.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b0256es.sh b/ld/emulparams/avr32elf_uc3b0256es.sh
+--- a/ld/emulparams/avr32elf_uc3b0256es.sh
++++ b/ld/emulparams/avr32elf_uc3b0256es.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b0512.sh b/ld/emulparams/avr32elf_uc3b0512.sh
+--- a/ld/emulparams/avr32elf_uc3b0512.sh
++++ b/ld/emulparams/avr32elf_uc3b0512.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b0512revc.sh b/ld/emulparams/avr32elf_uc3b0512revc.sh
+--- a/ld/emulparams/avr32elf_uc3b0512revc.sh
++++ b/ld/emulparams/avr32elf_uc3b0512revc.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b064.sh b/ld/emulparams/avr32elf_uc3b064.sh
+--- a/ld/emulparams/avr32elf_uc3b064.sh
++++ b/ld/emulparams/avr32elf_uc3b064.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b1128.sh b/ld/emulparams/avr32elf_uc3b1128.sh
+--- a/ld/emulparams/avr32elf_uc3b1128.sh
++++ b/ld/emulparams/avr32elf_uc3b1128.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b1256.sh b/ld/emulparams/avr32elf_uc3b1256.sh
+--- a/ld/emulparams/avr32elf_uc3b1256.sh
++++ b/ld/emulparams/avr32elf_uc3b1256.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b1256es.sh b/ld/emulparams/avr32elf_uc3b1256es.sh
+--- a/ld/emulparams/avr32elf_uc3b1256es.sh
++++ b/ld/emulparams/avr32elf_uc3b1256es.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b1512.sh b/ld/emulparams/avr32elf_uc3b1512.sh
+--- a/ld/emulparams/avr32elf_uc3b1512.sh
++++ b/ld/emulparams/avr32elf_uc3b1512.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b1512revc.sh b/ld/emulparams/avr32elf_uc3b1512revc.sh
+--- a/ld/emulparams/avr32elf_uc3b1512revc.sh
++++ b/ld/emulparams/avr32elf_uc3b1512revc.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3b164.sh b/ld/emulparams/avr32elf_uc3b164.sh
+--- a/ld/emulparams/avr32elf_uc3b164.sh
++++ b/ld/emulparams/avr32elf_uc3b164.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c0128c.sh b/ld/emulparams/avr32elf_uc3c0128c.sh
+--- a/ld/emulparams/avr32elf_uc3c0128c.sh
++++ b/ld/emulparams/avr32elf_uc3c0128c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c0256c.sh b/ld/emulparams/avr32elf_uc3c0256c.sh
+--- a/ld/emulparams/avr32elf_uc3c0256c.sh
++++ b/ld/emulparams/avr32elf_uc3c0256c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c0512c.sh b/ld/emulparams/avr32elf_uc3c0512c.sh
+--- a/ld/emulparams/avr32elf_uc3c0512c.sh
++++ b/ld/emulparams/avr32elf_uc3c0512c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c0512crevc.sh b/ld/emulparams/avr32elf_uc3c0512crevc.sh
+--- a/ld/emulparams/avr32elf_uc3c0512crevc.sh
++++ b/ld/emulparams/avr32elf_uc3c0512crevc.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c064c.sh b/ld/emulparams/avr32elf_uc3c064c.sh
+--- a/ld/emulparams/avr32elf_uc3c064c.sh
++++ b/ld/emulparams/avr32elf_uc3c064c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c1128c.sh b/ld/emulparams/avr32elf_uc3c1128c.sh
+--- a/ld/emulparams/avr32elf_uc3c1128c.sh
++++ b/ld/emulparams/avr32elf_uc3c1128c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c1256c.sh b/ld/emulparams/avr32elf_uc3c1256c.sh
+--- a/ld/emulparams/avr32elf_uc3c1256c.sh
++++ b/ld/emulparams/avr32elf_uc3c1256c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c1512c.sh b/ld/emulparams/avr32elf_uc3c1512c.sh
+--- a/ld/emulparams/avr32elf_uc3c1512c.sh
++++ b/ld/emulparams/avr32elf_uc3c1512c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c1512crevc.sh b/ld/emulparams/avr32elf_uc3c1512crevc.sh
+--- a/ld/emulparams/avr32elf_uc3c1512crevc.sh
++++ b/ld/emulparams/avr32elf_uc3c1512crevc.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c164c.sh b/ld/emulparams/avr32elf_uc3c164c.sh
+--- a/ld/emulparams/avr32elf_uc3c164c.sh
++++ b/ld/emulparams/avr32elf_uc3c164c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c2128c.sh b/ld/emulparams/avr32elf_uc3c2128c.sh
+--- a/ld/emulparams/avr32elf_uc3c2128c.sh
++++ b/ld/emulparams/avr32elf_uc3c2128c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c2256c.sh b/ld/emulparams/avr32elf_uc3c2256c.sh
+--- a/ld/emulparams/avr32elf_uc3c2256c.sh
++++ b/ld/emulparams/avr32elf_uc3c2256c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c2512c.sh b/ld/emulparams/avr32elf_uc3c2512c.sh
+--- a/ld/emulparams/avr32elf_uc3c2512c.sh
++++ b/ld/emulparams/avr32elf_uc3c2512c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c2512crevc.sh b/ld/emulparams/avr32elf_uc3c2512crevc.sh
+--- a/ld/emulparams/avr32elf_uc3c2512crevc.sh
++++ b/ld/emulparams/avr32elf_uc3c2512crevc.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3c264c.sh b/ld/emulparams/avr32elf_uc3c264c.sh
+--- a/ld/emulparams/avr32elf_uc3c264c.sh
++++ b/ld/emulparams/avr32elf_uc3c264c.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3l0128.sh b/ld/emulparams/avr32elf_uc3l0128.sh
+--- a/ld/emulparams/avr32elf_uc3l0128.sh
++++ b/ld/emulparams/avr32elf_uc3l0128.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3l016.sh b/ld/emulparams/avr32elf_uc3l016.sh
+--- a/ld/emulparams/avr32elf_uc3l016.sh
++++ b/ld/emulparams/avr32elf_uc3l016.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3l0256.sh b/ld/emulparams/avr32elf_uc3l0256.sh
+--- a/ld/emulparams/avr32elf_uc3l0256.sh
++++ b/ld/emulparams/avr32elf_uc3l0256.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3l032.sh b/ld/emulparams/avr32elf_uc3l032.sh
+--- a/ld/emulparams/avr32elf_uc3l032.sh
++++ b/ld/emulparams/avr32elf_uc3l032.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3l064.sh b/ld/emulparams/avr32elf_uc3l064.sh
+--- a/ld/emulparams/avr32elf_uc3l064.sh
++++ b/ld/emulparams/avr32elf_uc3l064.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc3l064revb.sh b/ld/emulparams/avr32elf_uc3l064revb.sh
+--- a/ld/emulparams/avr32elf_uc3l064revb.sh
++++ b/ld/emulparams/avr32elf_uc3l064revb.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc64d3.sh b/ld/emulparams/avr32elf_uc64d3.sh
+--- a/ld/emulparams/avr32elf_uc64d3.sh
++++ b/ld/emulparams/avr32elf_uc64d3.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc64d4.sh b/ld/emulparams/avr32elf_uc64d4.sh
+--- a/ld/emulparams/avr32elf_uc64d4.sh
++++ b/ld/emulparams/avr32elf_uc64d4.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc64l3u.sh b/ld/emulparams/avr32elf_uc64l3u.sh
+--- a/ld/emulparams/avr32elf_uc64l3u.sh
++++ b/ld/emulparams/avr32elf_uc64l3u.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
+diff -ruN a/ld/emulparams/avr32elf_uc64l4u.sh b/ld/emulparams/avr32elf_uc64l4u.sh
+--- a/ld/emulparams/avr32elf_uc64l4u.sh
++++ b/ld/emulparams/avr32elf_uc64l4u.sh
+@@ -0,0 +1,5 @@
++# ld/configure and genscripts.sh source this file by emulation name.
++# The parameters live in avr32elf.sh.
++GENERATE_SHLIB_SCRIPT=no
++PLT_UNWIND=no
++. ${srcdir}/emulparams/avr32elf.sh
 diff -ruN a/ld/emulparams/avr32linux.sh b/ld/emulparams/avr32linux.sh
 --- a/ld/emulparams/avr32linux.sh
 +++ b/ld/emulparams/avr32linux.sh
@@ -19389,21 +19915,6 @@ diff -ruN a/ld/emultempl/avr32elf.em b/ld/emultempl/avr32elf.em
 +LDEMUL_AFTER_OPEN=avr32_elf_after_open
 +LDEMUL_GET_SCRIPT=avr32_elf_get_script
 +LDEMUL_SET_SYMBOLS=avr32_elf_set_symbols
-diff -ruN a/ld/genscripts.sh b/ld/genscripts.sh
---- a/ld/genscripts.sh
-+++ b/ld/genscripts.sh
-@@ -94,7 +94,10 @@
- TOOL_LIB=$4
- 
- # Include the emulation-specific parameters:
--CUSTOMIZER_SCRIPT="${srcdir}/emulparams/${EMULATION_NAME}.sh"
-+case ${EMULATION_NAME} in
-+avr32elf_*) CUSTOMIZER_SCRIPT="${srcdir}/emulparams/avr32elf.sh" ;;
-+*) CUSTOMIZER_SCRIPT="${srcdir}/emulparams/${EMULATION_NAME}.sh" ;;
-+esac
- . ${CUSTOMIZER_SCRIPT}
- 
- if test -d ldscripts; then
 diff -ruN a/ld/scripttempl/avr32.sc b/ld/scripttempl/avr32.sc
 --- a/ld/scripttempl/avr32.sc
 +++ b/ld/scripttempl/avr32.sc
@@ -30552,587 +31063,3 @@ diff -ruN a/opcodes/disassemble.c b/opcodes/disassemble.c
    print_s390_disassembler_options (stream);
  #endif
 
-diff -ruN a/ld/emulparams/avr32elf_ap7001.sh b/ld/emulparams/avr32elf_ap7001.sh
---- a/ld/emulparams/avr32elf_ap7001.sh
-+++ b/ld/emulparams/avr32elf_ap7001.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_ap7002.sh b/ld/emulparams/avr32elf_ap7002.sh
---- a/ld/emulparams/avr32elf_ap7002.sh
-+++ b/ld/emulparams/avr32elf_ap7002.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_ap7200.sh b/ld/emulparams/avr32elf_ap7200.sh
---- a/ld/emulparams/avr32elf_ap7200.sh
-+++ b/ld/emulparams/avr32elf_ap7200.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a0128.sh b/ld/emulparams/avr32elf_uc3a0128.sh
---- a/ld/emulparams/avr32elf_uc3a0128.sh
-+++ b/ld/emulparams/avr32elf_uc3a0128.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a0256.sh b/ld/emulparams/avr32elf_uc3a0256.sh
---- a/ld/emulparams/avr32elf_uc3a0256.sh
-+++ b/ld/emulparams/avr32elf_uc3a0256.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a0512.sh b/ld/emulparams/avr32elf_uc3a0512.sh
---- a/ld/emulparams/avr32elf_uc3a0512.sh
-+++ b/ld/emulparams/avr32elf_uc3a0512.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a0512es.sh b/ld/emulparams/avr32elf_uc3a0512es.sh
---- a/ld/emulparams/avr32elf_uc3a0512es.sh
-+++ b/ld/emulparams/avr32elf_uc3a0512es.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a1128.sh b/ld/emulparams/avr32elf_uc3a1128.sh
---- a/ld/emulparams/avr32elf_uc3a1128.sh
-+++ b/ld/emulparams/avr32elf_uc3a1128.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a1256.sh b/ld/emulparams/avr32elf_uc3a1256.sh
---- a/ld/emulparams/avr32elf_uc3a1256.sh
-+++ b/ld/emulparams/avr32elf_uc3a1256.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a1512es.sh b/ld/emulparams/avr32elf_uc3a1512es.sh
---- a/ld/emulparams/avr32elf_uc3a1512es.sh
-+++ b/ld/emulparams/avr32elf_uc3a1512es.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a1512.sh b/ld/emulparams/avr32elf_uc3a1512.sh
---- a/ld/emulparams/avr32elf_uc3a1512.sh
-+++ b/ld/emulparams/avr32elf_uc3a1512.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a364.sh b/ld/emulparams/avr32elf_uc3a364.sh
---- a/ld/emulparams/avr32elf_uc3a364.sh
-+++ b/ld/emulparams/avr32elf_uc3a364.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a364s.sh b/ld/emulparams/avr32elf_uc3a364s.sh
---- a/ld/emulparams/avr32elf_uc3a364s.sh
-+++ b/ld/emulparams/avr32elf_uc3a364s.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a3128.sh b/ld/emulparams/avr32elf_uc3a3128.sh
---- a/ld/emulparams/avr32elf_uc3a3128.sh
-+++ b/ld/emulparams/avr32elf_uc3a3128.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a3128s.sh b/ld/emulparams/avr32elf_uc3a3128s.sh
---- a/ld/emulparams/avr32elf_uc3a3128s.sh
-+++ b/ld/emulparams/avr32elf_uc3a3128s.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a3256.sh b/ld/emulparams/avr32elf_uc3a3256.sh
---- a/ld/emulparams/avr32elf_uc3a3256.sh
-+++ b/ld/emulparams/avr32elf_uc3a3256.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a3256s.sh b/ld/emulparams/avr32elf_uc3a3256s.sh
---- a/ld/emulparams/avr32elf_uc3a3256s.sh
-+++ b/ld/emulparams/avr32elf_uc3a3256s.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a464.sh b/ld/emulparams/avr32elf_uc3a464.sh
---- a/ld/emulparams/avr32elf_uc3a464.sh
-+++ b/ld/emulparams/avr32elf_uc3a464.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a464s.sh b/ld/emulparams/avr32elf_uc3a464s.sh
---- a/ld/emulparams/avr32elf_uc3a464s.sh
-+++ b/ld/emulparams/avr32elf_uc3a464s.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a4128.sh b/ld/emulparams/avr32elf_uc3a4128.sh
---- a/ld/emulparams/avr32elf_uc3a4128.sh
-+++ b/ld/emulparams/avr32elf_uc3a4128.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a4128s.sh b/ld/emulparams/avr32elf_uc3a4128s.sh
---- a/ld/emulparams/avr32elf_uc3a4128s.sh
-+++ b/ld/emulparams/avr32elf_uc3a4128s.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a4256.sh b/ld/emulparams/avr32elf_uc3a4256.sh
---- a/ld/emulparams/avr32elf_uc3a4256.sh
-+++ b/ld/emulparams/avr32elf_uc3a4256.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3a4256s.sh b/ld/emulparams/avr32elf_uc3a4256s.sh
---- a/ld/emulparams/avr32elf_uc3a4256s.sh
-+++ b/ld/emulparams/avr32elf_uc3a4256s.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b064.sh b/ld/emulparams/avr32elf_uc3b064.sh
---- a/ld/emulparams/avr32elf_uc3b064.sh
-+++ b/ld/emulparams/avr32elf_uc3b064.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b0128.sh b/ld/emulparams/avr32elf_uc3b0128.sh
---- a/ld/emulparams/avr32elf_uc3b0128.sh
-+++ b/ld/emulparams/avr32elf_uc3b0128.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b0256es.sh b/ld/emulparams/avr32elf_uc3b0256es.sh
---- a/ld/emulparams/avr32elf_uc3b0256es.sh
-+++ b/ld/emulparams/avr32elf_uc3b0256es.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b0256.sh b/ld/emulparams/avr32elf_uc3b0256.sh
---- a/ld/emulparams/avr32elf_uc3b0256.sh
-+++ b/ld/emulparams/avr32elf_uc3b0256.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b0512.sh b/ld/emulparams/avr32elf_uc3b0512.sh
---- a/ld/emulparams/avr32elf_uc3b0512.sh
-+++ b/ld/emulparams/avr32elf_uc3b0512.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b0512revc.sh b/ld/emulparams/avr32elf_uc3b0512revc.sh
---- a/ld/emulparams/avr32elf_uc3b0512revc.sh
-+++ b/ld/emulparams/avr32elf_uc3b0512revc.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b164.sh b/ld/emulparams/avr32elf_uc3b164.sh
---- a/ld/emulparams/avr32elf_uc3b164.sh
-+++ b/ld/emulparams/avr32elf_uc3b164.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b1128.sh b/ld/emulparams/avr32elf_uc3b1128.sh
---- a/ld/emulparams/avr32elf_uc3b1128.sh
-+++ b/ld/emulparams/avr32elf_uc3b1128.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b1256es.sh b/ld/emulparams/avr32elf_uc3b1256es.sh
---- a/ld/emulparams/avr32elf_uc3b1256es.sh
-+++ b/ld/emulparams/avr32elf_uc3b1256es.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b1256.sh b/ld/emulparams/avr32elf_uc3b1256.sh
---- a/ld/emulparams/avr32elf_uc3b1256.sh
-+++ b/ld/emulparams/avr32elf_uc3b1256.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b1512.sh b/ld/emulparams/avr32elf_uc3b1512.sh
---- a/ld/emulparams/avr32elf_uc3b1512.sh
-+++ b/ld/emulparams/avr32elf_uc3b1512.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3b1512revc.sh b/ld/emulparams/avr32elf_uc3b1512revc.sh
---- a/ld/emulparams/avr32elf_uc3b1512revc.sh
-+++ b/ld/emulparams/avr32elf_uc3b1512revc.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc64d3.sh b/ld/emulparams/avr32elf_uc64d3.sh
---- a/ld/emulparams/avr32elf_uc64d3.sh
-+++ b/ld/emulparams/avr32elf_uc64d3.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc128d3.sh b/ld/emulparams/avr32elf_uc128d3.sh
---- a/ld/emulparams/avr32elf_uc128d3.sh
-+++ b/ld/emulparams/avr32elf_uc128d3.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc64d4.sh b/ld/emulparams/avr32elf_uc64d4.sh
---- a/ld/emulparams/avr32elf_uc64d4.sh
-+++ b/ld/emulparams/avr32elf_uc64d4.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc128d4.sh b/ld/emulparams/avr32elf_uc128d4.sh
---- a/ld/emulparams/avr32elf_uc128d4.sh
-+++ b/ld/emulparams/avr32elf_uc128d4.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c0512crevc.sh b/ld/emulparams/avr32elf_uc3c0512crevc.sh
---- a/ld/emulparams/avr32elf_uc3c0512crevc.sh
-+++ b/ld/emulparams/avr32elf_uc3c0512crevc.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c1512crevc.sh b/ld/emulparams/avr32elf_uc3c1512crevc.sh
---- a/ld/emulparams/avr32elf_uc3c1512crevc.sh
-+++ b/ld/emulparams/avr32elf_uc3c1512crevc.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c2512crevc.sh b/ld/emulparams/avr32elf_uc3c2512crevc.sh
---- a/ld/emulparams/avr32elf_uc3c2512crevc.sh
-+++ b/ld/emulparams/avr32elf_uc3c2512crevc.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3l0256.sh b/ld/emulparams/avr32elf_uc3l0256.sh
---- a/ld/emulparams/avr32elf_uc3l0256.sh
-+++ b/ld/emulparams/avr32elf_uc3l0256.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3l0128.sh b/ld/emulparams/avr32elf_uc3l0128.sh
---- a/ld/emulparams/avr32elf_uc3l0128.sh
-+++ b/ld/emulparams/avr32elf_uc3l0128.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_mxt2952t.sh b/ld/emulparams/avr32elf_mxt2952t.sh
---- a/ld/emulparams/avr32elf_mxt2952t.sh
-+++ b/ld/emulparams/avr32elf_mxt2952t.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_mxt540e.sh b/ld/emulparams/avr32elf_mxt540e.sh
---- a/ld/emulparams/avr32elf_mxt540e.sh
-+++ b/ld/emulparams/avr32elf_mxt540e.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_mxt768e.sh b/ld/emulparams/avr32elf_mxt768e.sh
---- a/ld/emulparams/avr32elf_mxt768e.sh
-+++ b/ld/emulparams/avr32elf_mxt768e.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_mxt1664s.sh b/ld/emulparams/avr32elf_mxt1664s.sh
---- a/ld/emulparams/avr32elf_mxt1664s.sh
-+++ b/ld/emulparams/avr32elf_mxt1664s.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_mxt1664eng.sh b/ld/emulparams/avr32elf_mxt1664eng.sh
---- a/ld/emulparams/avr32elf_mxt1664eng.sh
-+++ b/ld/emulparams/avr32elf_mxt1664eng.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3l064.sh b/ld/emulparams/avr32elf_uc3l064.sh
---- a/ld/emulparams/avr32elf_uc3l064.sh
-+++ b/ld/emulparams/avr32elf_uc3l064.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3l032.sh b/ld/emulparams/avr32elf_uc3l032.sh
---- a/ld/emulparams/avr32elf_uc3l032.sh
-+++ b/ld/emulparams/avr32elf_uc3l032.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3l016.sh b/ld/emulparams/avr32elf_uc3l016.sh
---- a/ld/emulparams/avr32elf_uc3l016.sh
-+++ b/ld/emulparams/avr32elf_uc3l016.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3l064revb.sh b/ld/emulparams/avr32elf_uc3l064revb.sh
---- a/ld/emulparams/avr32elf_uc3l064revb.sh
-+++ b/ld/emulparams/avr32elf_uc3l064revb.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc64l3u.sh b/ld/emulparams/avr32elf_uc64l3u.sh
---- a/ld/emulparams/avr32elf_uc64l3u.sh
-+++ b/ld/emulparams/avr32elf_uc64l3u.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc128l3u.sh b/ld/emulparams/avr32elf_uc128l3u.sh
---- a/ld/emulparams/avr32elf_uc128l3u.sh
-+++ b/ld/emulparams/avr32elf_uc128l3u.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc256l3u.sh b/ld/emulparams/avr32elf_uc256l3u.sh
---- a/ld/emulparams/avr32elf_uc256l3u.sh
-+++ b/ld/emulparams/avr32elf_uc256l3u.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc64l4u.sh b/ld/emulparams/avr32elf_uc64l4u.sh
---- a/ld/emulparams/avr32elf_uc64l4u.sh
-+++ b/ld/emulparams/avr32elf_uc64l4u.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc128l4u.sh b/ld/emulparams/avr32elf_uc128l4u.sh
---- a/ld/emulparams/avr32elf_uc128l4u.sh
-+++ b/ld/emulparams/avr32elf_uc128l4u.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc256l4u.sh b/ld/emulparams/avr32elf_uc256l4u.sh
---- a/ld/emulparams/avr32elf_uc256l4u.sh
-+++ b/ld/emulparams/avr32elf_uc256l4u.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc128l5.sh b/ld/emulparams/avr32elf_uc128l5.sh
---- a/ld/emulparams/avr32elf_uc128l5.sh
-+++ b/ld/emulparams/avr32elf_uc128l5.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c064c.sh b/ld/emulparams/avr32elf_uc3c064c.sh
---- a/ld/emulparams/avr32elf_uc3c064c.sh
-+++ b/ld/emulparams/avr32elf_uc3c064c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c0128c.sh b/ld/emulparams/avr32elf_uc3c0128c.sh
---- a/ld/emulparams/avr32elf_uc3c0128c.sh
-+++ b/ld/emulparams/avr32elf_uc3c0128c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c0256c.sh b/ld/emulparams/avr32elf_uc3c0256c.sh
---- a/ld/emulparams/avr32elf_uc3c0256c.sh
-+++ b/ld/emulparams/avr32elf_uc3c0256c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c0512c.sh b/ld/emulparams/avr32elf_uc3c0512c.sh
---- a/ld/emulparams/avr32elf_uc3c0512c.sh
-+++ b/ld/emulparams/avr32elf_uc3c0512c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c164c.sh b/ld/emulparams/avr32elf_uc3c164c.sh
---- a/ld/emulparams/avr32elf_uc3c164c.sh
-+++ b/ld/emulparams/avr32elf_uc3c164c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c1128c.sh b/ld/emulparams/avr32elf_uc3c1128c.sh
---- a/ld/emulparams/avr32elf_uc3c1128c.sh
-+++ b/ld/emulparams/avr32elf_uc3c1128c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c1256c.sh b/ld/emulparams/avr32elf_uc3c1256c.sh
---- a/ld/emulparams/avr32elf_uc3c1256c.sh
-+++ b/ld/emulparams/avr32elf_uc3c1256c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c1512c.sh b/ld/emulparams/avr32elf_uc3c1512c.sh
---- a/ld/emulparams/avr32elf_uc3c1512c.sh
-+++ b/ld/emulparams/avr32elf_uc3c1512c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c264c.sh b/ld/emulparams/avr32elf_uc3c264c.sh
---- a/ld/emulparams/avr32elf_uc3c264c.sh
-+++ b/ld/emulparams/avr32elf_uc3c264c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c2128c.sh b/ld/emulparams/avr32elf_uc3c2128c.sh
---- a/ld/emulparams/avr32elf_uc3c2128c.sh
-+++ b/ld/emulparams/avr32elf_uc3c2128c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c2256c.sh b/ld/emulparams/avr32elf_uc3c2256c.sh
---- a/ld/emulparams/avr32elf_uc3c2256c.sh
-+++ b/ld/emulparams/avr32elf_uc3c2256c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_uc3c2512c.sh b/ld/emulparams/avr32elf_uc3c2512c.sh
---- a/ld/emulparams/avr32elf_uc3c2512c.sh
-+++ b/ld/emulparams/avr32elf_uc3c2512c.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no
-diff -ruN a/ld/emulparams/avr32elf_ap7000.sh b/ld/emulparams/avr32elf_ap7000.sh
---- a/ld/emulparams/avr32elf_ap7000.sh
-+++ b/ld/emulparams/avr32elf_ap7000.sh
-@@ -0,0 +1,4 @@
-+# ld/configure sources emulparams/${emulation}.sh by name.
-+# Linker scripts are generated from avr32elf.sh.
-+GENERATE_SHLIB_SCRIPT=no
-+PLT_UNWIND=no

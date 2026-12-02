@@ -27,7 +27,7 @@ awk '
       print "grep -q bfd_elf32_avr32_vec \"${WORK}/binutils-2.30/bfd/targets.c\""
       print "grep -q bfd_avr32_arch \"${WORK}/binutils-2.30/opcodes/configure.ac\""
       print "grep -q eavr32elf_uc3a0512.c \"${WORK}/binutils-2.30/ld/Makefile.am\""
-      print "grep -q avr32elf_ \"${WORK}/binutils-2.30/ld/genscripts.sh\""
+      print "grep -q 'emulparams/avr32elf.sh' \"${WORK}/binutils-2.30/ld/emulparams/avr32elf_uc3a0512.sh\""
       next
     }
     if (orig == "apply_patches \"${WORK}/gcc-4.4.7\" \"${PATCHES}/gcc\"") {
