@@ -182,7 +182,7 @@ diff -ruN a/gcc/config/avr32/avr32-modes.def b/gcc/config/avr32/avr32-modes.def
 diff -ruN a/gcc/config/avr32/avr32-protos.h b/gcc/config/avr32/avr32-protos.h
 --- /dev/null
 +++ b/gcc/config/avr32/avr32-protos.h
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,197 @@
 +/*
 +   Prototypes for exported functions defined in avr32.c
 +   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
@@ -356,10 +356,11 @@ diff -ruN a/gcc/config/avr32/avr32-protos.h b/gcc/config/avr32/avr32-protos.h
 +void avr32_override_options (void);
 +void avr32_load_pic_register (void);
 +#ifdef GCC_BASIC_BLOCK_H
++struct ce_if_block;
 +void avr32_ifcvt_machdep_init (void);
-+rtx avr32_ifcvt_modify_insn (ce_if_block *ce_info, rtx pattern, rtx insn);
-+rtx avr32_ifcvt_modify_test (ce_if_block *ce_info, rtx test);
-+void avr32_ifcvt_modify_cancel (ce_if_block *);
++rtx avr32_ifcvt_modify_insn (struct ce_if_block *ce_info, rtx pattern, rtx insn);
++rtx avr32_ifcvt_modify_test (struct ce_if_block *ce_info, rtx test);
++void avr32_ifcvt_modify_cancel (struct ce_if_block *);
 +#endif
 +void avr32_optimization_options (int level, int size);
 +int avr32_const_ok_for_move (HOST_WIDE_INT c);
@@ -382,7 +383,7 @@ diff -ruN a/gcc/config/avr32/avr32-protos.h b/gcc/config/avr32/avr32-protos.h
 diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,9710 @@
+@@ -0,0 +1,9711 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -421,6 +422,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +#include "flags.h"
 +#include "function.h"
 +#include "basic-block.h"
++#include "ifcvt.h"
 +#include "context.h"
 +#include "tree-pass.h"
 +#include "df.h"
@@ -9525,7 +9527,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +}
 +
 +rtx
-+avr32_ifcvt_modify_test (ce_if_block *ce_info, rtx test )
++avr32_ifcvt_modify_test (struct ce_if_block *ce_info, rtx test )
 +{
 +  rtx branch_insn;
 +  rtx cmp_test;
@@ -9559,7 +9561,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +
 +rtx
-+avr32_ifcvt_modify_insn (ce_if_block *ce_info, rtx pattern, rtx insn)
++avr32_ifcvt_modify_insn (struct ce_if_block *ce_info, rtx pattern, rtx insn)
 +{
 +  rtx test = COND_EXEC_TEST(pattern);
 +  rtx op = COND_EXEC_CODE(pattern);
@@ -9806,7 +9808,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +
 +void
-+avr32_ifcvt_modify_cancel (ce_if_block *ce_info ATTRIBUTE_UNUSED)
++avr32_ifcvt_modify_cancel (struct ce_if_block *ce_info ATTRIBUTE_UNUSED)
 +{
 +  int n;
 +
