@@ -30,7 +30,7 @@ awk '
       print "grep -q bfd_elf32_avr32_vec \"${WORK}/binutils-2.25.1/bfd/targets.c\""
       print "grep -q bfd_avr32_arch \"${WORK}/binutils-2.25.1/opcodes/configure.ac\""
       print "grep -q eavr32elf_uc3a0512.c \"${WORK}/binutils-2.25.1/ld/Makefile.am\""
-      print "grep -q emulparams/avr32elf.sh \"${WORK}/binutils-2.25.1/ld/genscripts.sh\""
+      print "grep -q emulparams/avr32elf.sh \"${WORK}/binutils-2.25.1/ld/emulparams/avr32elf_uc3a0512.sh\""
     } else {
       print
     }

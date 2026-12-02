@@ -1,0 +1,501 @@
+diff -ruN a/bfd/compress.c b/bfd/compress.c
+--- a/bfd/compress.c
++++ b/bfd/compress.c
+@@ -180,7 +180,7 @@
+     case COMPRESS_SECTION_NONE:
+       if (p == NULL)
+ 	{
+-	  p = (bfd_byte *) bfd_malloc (sec->rawsize > sec->size ? sec->rawsize : sec->size);
++	  p = (bfd_byte *) bfd_malloc (sz);
+ 	  if (p == NULL)
+ 	    return FALSE;
+ 	}
+diff -ruN a/bfd/elf-bfd.h b/bfd/elf-bfd.h
+--- a/bfd/elf-bfd.h
++++ b/bfd/elf-bfd.h
+@@ -406,7 +406,6 @@
+   ALPHA_ELF_DATA,
+   ARM_ELF_DATA,
+   AVR_ELF_DATA,
+-  AVR32_ELF_DATA,
+   BFIN_ELF_DATA,
+   CRIS_ELF_DATA,
+   FRV_ELF_DATA,
+@@ -433,6 +432,7 @@
+   XGATE_ELF_DATA,
+   TILEGX_ELF_DATA,
+   TILEPRO_ELF_DATA,
++  AVR32_ELF_DATA,
+   GENERIC_ELF_DATA
+ };
+ 
+@@ -1585,10 +1585,6 @@
+      find_nearest_line.  */
+   struct mips_elf_find_line *find_line_info;
+ 
+-  /* Used by AVR32 ELF relaxation code.  Contains an array of pointers
+-     for each local symbol to the fragment where it is defined.  */
+-  struct fragment **local_sym_frag;
+-
+   /* A place to stash dwarf1 info for this bfd.  */
+   struct dwarf1_debug *dwarf1_find_line_info;
+ 
+diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
+--- a/bfd/elf32-avr32.c
++++ b/bfd/elf32-avr32.c
+@@ -291,6 +291,17 @@
+   bfd_signed_vma offset;
+ };
+ 
++struct elf_avr32_obj_tdata
++{
++  struct elf_obj_tdata root;
++
++  /* For each local symbol, the fragment where it is defined.  */
++  struct fragment **local_sym_frag;
++};
++
++#define avr32_elf_tdata(abfd) \
++  ((struct elf_avr32_obj_tdata *) (abfd)->tdata.any)
++
+ struct elf_avr32_link_hash_entry
+ {
+   struct elf_link_hash_entry root;
+@@ -314,7 +325,7 @@
+   /* Record which frag (if any) contains the symbol.  This is used
+      during relaxation in order to avoid having to update all symbols
+      whenever we move something.  For local symbols, this information
+-     is in the local_sym_frag member of struct elf_obj_tdata.  */
++     is in the local_sym_frag member of struct elf_avr32_obj_tdata.  */
+   struct fragment *sym_frag;
+ };
+ #define avr32_elf_hash_entry(ent) ((struct elf_avr32_link_hash_entry *)(ent))
+@@ -2124,7 +2135,7 @@
+       local_sym_frag = bfd_zalloc(abfd, sym_count * sizeof(struct fragment *));
+       if (!local_sym_frag)
+ 	return FALSE;
+-      elf_tdata(abfd)->local_sym_frag = local_sym_frag;
++      avr32_elf_tdata(abfd)->local_sym_frag = local_sym_frag;
+ 
+       isymbuf = retrieve_local_syms(abfd, info->keep_memory);
+       if (!isymbuf)
+@@ -2257,7 +2268,7 @@
+     goto out;
+ 
+   local_got_ents = elf_local_got_ents(abfd);
+-  local_sym_frag = elf_tdata(abfd)->local_sym_frag;
++  local_sym_frag = avr32_elf_tdata(abfd)->local_sym_frag;
+ 
+   RDBG("size_frags: %s<%s>\n  vma: 0x%08lx, size: 0x%08lx\n",
+        abfd->filename, sec->name,
+@@ -2653,7 +2664,7 @@
+       if (!isymbuf)
+ 	return FALSE;
+ 
+-      local_sym_frag = elf_tdata(abfd)->local_sym_frag;
++      local_sym_frag = avr32_elf_tdata(abfd)->local_sym_frag;
+ 
+       for (i = 0; i < sym_count; i++)
+ 	{
+@@ -2708,7 +2719,7 @@
+ 	  r_symndx = ELF_R_SYM(rela->r_info);
+ 
+ 	  if (r_symndx < symtab_hdr->sh_info)
+-	    sym_frag = elf_tdata(abfd)->local_sym_frag[r_symndx];
++	    sym_frag = avr32_elf_tdata(abfd)->local_sym_frag[r_symndx];
+ 	  else
+ 	    {
+ 	      struct elf_link_hash_entry *h;
+@@ -3864,10 +3875,18 @@
+ }
+ 
+ 
++static bfd_boolean
++avr32_elf_mkobject (bfd *abfd)
++{
++  return bfd_elf_allocate_object (abfd, sizeof (struct elf_avr32_obj_tdata),
++				  AVR32_ELF_DATA);
++}
++
+ #define ELF_ARCH			bfd_arch_avr32
+ #define ELF_MACHINE_CODE		EM_AVR32
+ #define ELF_MACHINE_ALT1	        EM_AVR32_OLD
+ #define ELF_TARGET_ID			AVR32_ELF_DATA
++#define bfd_elf32_mkobject			avr32_elf_mkobject
+ #define ELF_MAXPAGESIZE			1024
+ 
+ #define TARGET_BIG_SYM			bfd_elf32_avr32_vec
+diff -ruN a/config/override.m4 b/config/override.m4
+--- a/config/override.m4
++++ b/config/override.m4
+@@ -41,7 +41,7 @@
+ AC_DEFUN([_GCC_AUTOCONF_VERSION_CHECK],
+ [m4_if(m4_defn([_GCC_AUTOCONF_VERSION]),
+   m4_defn([m4_PACKAGE_VERSION]), [],
+-  [m4_errprintn([Please use exactly Autoconf ]_GCC_AUTOCONF_VERSION[ instead of ]m4_defn([m4_PACKAGE_VERSION])[.])])
++  [m4_fatal([Please use exactly Autoconf ]_GCC_AUTOCONF_VERSION[ instead of ]m4_defn([m4_PACKAGE_VERSION])[.])])
+ ])
+ m4_define([AC_INIT], m4_defn([AC_INIT])[
+ _GCC_AUTOCONF_VERSION_CHECK
+diff -ruN a/gas/as.c b/gas/as.c
+--- a/gas/as.c
++++ b/gas/as.c
+@@ -464,10 +464,10 @@
+        the end of the preceding line so that it is simpler to
+        selectively add and remove lines from this list.  */
+     {"alternate", no_argument, NULL, OPTION_ALTERNATE}
+-    /* The next two entries are here to prevent getopt_long_only() from
+-       considering that -a or -al is an abbreviation for --alternate.
+-       This is necessary because -a=<FILE> is a valid switch but getopt
+-       would normally reject it since --alternate does not take an argument.  */
++    /* The entry for "a" is here to prevent getopt_long_only() from
++       considering that -a is an abbreviation for --alternate.  This is
++       necessary because -a=<FILE> is a valid switch but getopt would
++       normally reject it since --alternate does not take an argument.  */
+     ,{"a", optional_argument, NULL, 'a'}
+     /* Handle -al=<FILE>.  */
+     ,{"al", optional_argument, NULL, OPTION_AL}
+@@ -854,15 +854,8 @@
+ 	case 'a':
+ 	  if (optarg)
+ 	    {
+-	      /* If optarg is part of the -a switch and not a separate argument
+-		 in its own right, then scan backwards to the just after the -a.
+-		 This means skipping over both '=' and 'l' which might have been
+-		 taken to be part of the -a switch itself.  */
+-	      if (optarg != old_argv[optind])
+-		{
+-		  while (optarg[-1] == '=' || optarg[-1] == 'l')
++	      if (optarg != old_argv[optind] && optarg[-1] == '=')
+ 		--optarg;
+-		}
+ 
+ 	      if (md_parse_option (optc, optarg) != 0)
+ 		break;
+@@ -1004,7 +997,7 @@
+ {
+   output_file_close (out_file_name);
+   if (!keep_it)
+-    unlink (out_file_name);
++    unlink_if_ordinary (out_file_name);
+ }
+ 
+ /* The interface between the macro code and gas expression handling.  */
+diff -ruN a/gas/as.h b/gas/as.h
+--- a/gas/as.h
++++ b/gas/as.h
+@@ -89,7 +89,6 @@
+ #endif
+ #define gas_assert(P) \
+   ((void) ((P) ? 0 : (as_assert (__FILE__, __LINE__, __PRETTY_FUNCTION__), 0)))
+-#define assert(P)   gas_assert(P)
+ #undef abort
+ #define abort()		as_abort (__FILE__, __LINE__, __PRETTY_FUNCTION__)
+ 
+diff -ruN a/gas/atof-generic.c b/gas/atof-generic.c
+--- a/gas/atof-generic.c
++++ b/gas/atof-generic.c
+@@ -121,21 +121,6 @@
+ 
+   switch (first_digit[0])
+     {
+-    case 's':
+-    case 'S':
+-    case 'q':
+-    case 'Q':
+-      if (!strncasecmp ("nan", first_digit+1, 3))
+-	{
+-	  address_of_generic_floating_point_number->sign = 0;
+-	  address_of_generic_floating_point_number->exponent = 0;
+-	  address_of_generic_floating_point_number->leader =
+-	    address_of_generic_floating_point_number->low;
+-	  *address_of_string_pointer = first_digit + 4;
+-	  return 0;
+-	}
+-      break;
+-
+     case 'n':
+     case 'N':
+       if (!strncasecmp ("nan", first_digit, 3))
+diff -ruN a/gas/config/atof-vax.c b/gas/config/atof-vax.c
+--- a/gas/config/atof-vax.c
++++ b/gas/config/atof-vax.c
+@@ -268,27 +268,9 @@
+ 	  int exponent_skippage;
+ 	  LITTLENUM_TYPE word1;
+ 
+-    	  /* JF: Deal with new +/-(q/Q/s/S)Nan, +Inf and -Inf codes.  */
++	  /* JF: Deal with new Nan, +Inf and -Inf codes.  */
+ 	  if (f->sign != '-' && f->sign != '+')
+ 	    {
+-          if (f->sign == 0)
+-            {
+-              /* All NaNs are 0.  */
+-              memset (words, 0x00, sizeof (LITTLENUM_TYPE) * precision);
+-            }
+-          else if (f->sign == 'P')
+-            {
+-              /* Positive Infinity.  */
+-              memset (words, 0xff, sizeof (LITTLENUM_TYPE) * precision);
+-              words[0] &= 0x7fff;
+-            }
+-          else if (f->sign == 'N')
+-            {
+-              /* Negative Infinity.  */
+-              memset (words, 0x00, sizeof (LITTLENUM_TYPE) * precision);
+-              words[0] = 0x0080;
+-            }
+-          else
+ 	      make_invalid_floating_point_number (words);
+ 	      return return_value;
+ 	    }
+diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
+--- a/gas/config/tc-avr32.c
++++ b/gas/config/tc-avr32.c
+@@ -1124,7 +1124,7 @@
+   pr_debug("parse_intreg: `%s'\n", str);
+ 
+   regid = avr32_parse_intreg(str);
+-  assert(regid >= 0);
++  gas_assert(regid >= 0);
+ 
+   slot = current_insn.next_slot++;
+   current_insn.field_value[slot].value = regid;
+@@ -1169,7 +1169,7 @@
+ 
+   c = *p, *p = 0;
+   regid = avr32_parse_intreg(str);
+-  assert(regid >= 0);
++  gas_assert(regid >= 0);
+   *p = c;
+ 
+   if (c)
+@@ -1222,10 +1222,10 @@
+ 
+   c = *p, *p = 0;
+   regid = avr32_parse_intreg(str);
+-  assert(regid >= 0);
++  gas_assert(regid >= 0);
+   *p = c;
+ 
+-  assert(c == ':');
++  gas_assert(c == ':');
+ 
+   if (op->align_order)
+     {
+@@ -1358,11 +1358,11 @@
+     if (*p == '[')
+       break;
+ 
+-  assert(*p);
++  gas_assert(*p);
+ 
+   c = *p, *p = 0;
+   regid = avr32_parse_intreg(str);
+-  assert(regid >= 0);
++  gas_assert(regid >= 0);
+   *p = c;
+ 
+   slot = current_insn.next_slot++;
+@@ -1373,11 +1373,11 @@
+     if (*end == ']' || *end == '<')
+       break;
+ 
+-  assert(*end);
++  gas_assert(*end);
+ 
+   c = *end, *end = 0;
+   regid = avr32_parse_intreg(p);
+-  assert(regid >= 0);
++  gas_assert(regid >= 0);
+   *end = c;
+ 
+   slot = current_insn.next_slot++;
+@@ -1396,7 +1396,7 @@
+ 	if (*end == ']')
+ 	  break;
+ 
+-      assert(*end == ']');
++      gas_assert(*end == ']');
+ 
+       c = *end, *end = 0;
+       save = input_line_pointer;
+@@ -1426,11 +1426,11 @@
+     if (*p == '[')
+       break;
+ 
+-  assert(*p);
++  gas_assert(*p);
+ 
+   c = *p, *p = 0;
+   regid = avr32_parse_intreg(str);
+-  assert(regid >= 0);
++  gas_assert(regid >= 0);
+   *p = c;
+ 
+   slot = current_insn.next_slot++;
+@@ -1441,7 +1441,7 @@
+     if (*end == '<')
+       break;
+ 
+-  assert(*end);
++  gas_assert(*end);
+ 
+   c = *end, *end = 0;
+   parse_intreg_part(op, p, opindex);
+@@ -1511,7 +1511,7 @@
+     if (*str == '[')
+       break;
+ 
+-  assert(*str);
++  gas_assert(*str);
+ 
+   for (p = ++str; *p; p++)
+     if (*p == ']')
+@@ -2435,8 +2435,8 @@
+ {
+   int growth = 0;
+ 
+-  assert(fragP);
+-  assert(fragP->fr_symbol);
++  gas_assert(fragP);
++  gas_assert(fragP->fr_symbol);
+ 
+   if (fragP->tc_frag_data.force_extended
+       || need_reloc(fragP->fr_symbol, segment, fragP->tc_frag_data.pcrel))
+@@ -3074,7 +3074,7 @@
+       r_type = BFD_RELOC_AVR32_CPCALL;
+       symbol = fragP->tc_frag_data.pool->symbol;
+       offset = fragP->tc_frag_data.pool->literals[fragP->tc_frag_data.pool_entry].offset;
+-      assert(fragP->tc_frag_data.pool->literals[fragP->tc_frag_data.pool_entry].refcount > 0);
++      gas_assert(fragP->tc_frag_data.pool->literals[fragP->tc_frag_data.pool_entry].refcount > 0);
+       pcrel = 1;
+       align = 2;
+       break;
+@@ -3085,7 +3085,7 @@
+       r_type = BFD_RELOC_AVR32_GOT18SW;
+       break;
+     case CALL_SUBTYPE_MCALL_LARGE:
+-      assert(fragP->fr_var == 10);
++      gas_assert(fragP->fr_var == 10);
+       /* ld.w lr, r6[lr << 2] */
+       opc = &avr32_opc_table[AVR32_OPC_LD_W5];
+       bfd_putb32(opc->value, p + 4);
+@@ -3304,7 +3304,7 @@
+ 	  char c;
+ 
+ 	  optype = syntax->operand[i];
+-	  assert(optype < AVR32_NR_OPERANDS);
++	  gas_assert(optype < AVR32_NR_OPERANDS);
+ 	  op = &avr32_operand_table[optype];
+ 
+ 	  for (p = str; *p; p++)
+@@ -3330,7 +3330,7 @@
+ 	}
+ 
+       optype = syntax->operand[i];
+-      assert(optype < AVR32_NR_OPERANDS);
++      gas_assert(optype < AVR32_NR_OPERANDS);
+       op = &avr32_operand_table[optype];
+ 
+       if (!op->match(str))
+@@ -3345,7 +3345,7 @@
+       char *p;
+       char c;
+ 
+-      assert(optype < AVR32_NR_OPERANDS);
++      gas_assert(optype < AVR32_NR_OPERANDS);
+       op = &avr32_operand_table[optype];
+ 
+       for (p = str; *p; p++)
+@@ -3400,7 +3400,7 @@
+ 	    if (*p == ',')
+ 	      break;
+ 
+-	  assert(p != str);
++	  gas_assert(p != str);
+ 
+ 	  c = *p, *p = 0;
+ 	  op->parse(op, str, i);
+@@ -3430,7 +3430,7 @@
+ 	    if (*p == ',')
+ 	      break;
+ 
+-	  assert(p != str);
++	  gas_assert(p != str);
+ 
+ 	  c = *p, *p = 0;
+ 	  op->parse(op, str, i);
+@@ -3455,7 +3455,7 @@
+   int will_relax = 0;
+   char *buf;
+ 
+-  assert(current_insn.next_slot == opc->nr_fields);
++  gas_assert(current_insn.next_slot == opc->nr_fields);
+ 
+   pr_debug("%s:%d: finish_insn: trying opcode %d\n",
+ 	   frag_now->fr_file, frag_now->fr_line, opc->id);
+@@ -3534,7 +3534,7 @@
+     }
+   else
+     {
+-      assert(avr32_rs_size(opc_initial_substate(opc)) == 0);
++      gas_assert(avr32_rs_size(opc_initial_substate(opc)) == 0);
+ 
+       /* Make sure we always have room for another whole word, as the ifield
+ 	 inserters can only write words. */
+@@ -3543,7 +3543,7 @@
+       dwarf2_emit_insn(opc->size);
+     }
+ 
+-  assert(!(opc->value & ~opc->mask));
++  gas_assert(!(opc->value & ~opc->mask));
+ 
+   pr_debug("inserting opcode: 0x%lx\n", opc->value);
+   bfd_putb32(opc->value, buf);
+@@ -3559,7 +3559,7 @@
+       f->insert(f, buf, fd->value >> fd->align_order);
+     }
+ 
+-  assert(will_relax || !current_insn.immediate.X_add_symbol);
++  gas_assert(will_relax || !current_insn.immediate.X_add_symbol);
+   return NULL;
+ }
+ 
+@@ -4042,7 +4042,7 @@
+   offsetT value = 0, fx_offset;
+   bfd_boolean apply = FALSE;
+ 
+-  assert(this_segment != absolute_section);
++  gas_assert(this_segment != absolute_section);
+ 
+   if (fixP->fx_r_type >= BFD_RELOC_UNUSED)
+     {
+@@ -4578,6 +4578,18 @@
+       return _("Bad call to md_atof()");
+   }
+ 
++  /* GCC's constant pool prints a quiet or signaling NaN as QNaN or
++     SNaN.  The generic IEEE parser accepts NaN.  */
++  {
++    char *p = input_line_pointer;
++
++    if (*p == '+' || *p == '-')
++      ++p;
++    if ((*p == 'Q' || *p == 'q' || *p == 'S' || *p == 's')
++	&& strncasecmp (p + 1, "nan", 3) == 0)
++      memmove (p, p + 1, strlen (p + 1) + 1);
++  }
++
+   t = atof_ieee (input_line_pointer, type, words);
+   if (t)
+     input_line_pointer = t;
+@@ -4852,7 +4864,7 @@
+     }
+ 
+   /* Hope not, that is */
+-  assert (now_seg != absolute_section);
++  gas_assert(now_seg != absolute_section);
+ 
+   /* Only make a frag if we HAVE to... */
+   if (align != 0 && !need_pass_2)

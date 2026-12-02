@@ -1,7 +1,8 @@
 #!/bin/bash
-# Build the official toolchain, then the constant-address mems fix, without changing
-# scripts/build-toolchain.sh. That script stays the recipe for image tag
-# 3.4.3.820. This wrapper only runs inside the fixes image.
+# Build the official toolchain, then the AVR32 binutils backend cleanup and the
+# constant-address mems fix, without changing scripts/build-toolchain.sh. That
+# script stays the recipe for image tag 3.4.3.820. This wrapper only runs
+# inside the fixes image.
 set -euo pipefail
 
 awk '
@@ -10,6 +11,13 @@ awk '
     next
   }
   { print }
+  $0 == "apply_patches \"${WORK}/binutils-2.23.1\" \"${PATCHES}/binutils\"" {
+    print "if [[ ! -d /sources/extra-patches/binutils ]]; then"
+    print "    echo \"missing AVR32 binutils backend patch\" >&2"
+    print "    exit 1"
+    print "fi"
+    print "apply_patches \"${WORK}/binutils-2.23.1\" /sources/extra-patches/binutils"
+  }
   $0 == "apply_patches \"${WORK}/gcc-4.4.7\" \"${PATCHES}/gcc\"" {
     print "if [[ -d /sources/extra-patches/gcc ]]; then"
     print "    apply_patches \"${WORK}/gcc-4.4.7\" /sources/extra-patches/gcc"
