@@ -17685,7 +17685,7 @@ diff -ruN a/gcc/config/avr32/avr32.md b/gcc/config/avr32/avr32.md
 +      {
 +        REAL_VALUE_TYPE r;
 +        char real_string[1024];
-+        REAL_VALUE_FROM_CONST_DOUBLE (r, operands[0]);
++        r = *CONST_DOUBLE_REAL_VALUE (operands[0]);
 +        real_to_decimal(real_string, &r, 1024, 0, 1);
 +        asm_fprintf (asm_out_file, "\t.float\t%s\n", real_string);
 +        break;
@@ -17710,7 +17710,7 @@ diff -ruN a/gcc/config/avr32/avr32.md b/gcc/config/avr32/avr32.md
 +        {
 +         REAL_VALUE_TYPE r; 
 +         char real_string[1024];
-+         REAL_VALUE_FROM_CONST_DOUBLE (r, operands[0]);
++         r = *CONST_DOUBLE_REAL_VALUE (operands[0]);
 +         real_to_decimal(real_string, &r, 1024, 0, 1);
 +         asm_fprintf (asm_out_file, "\t.double\t%s\n", real_string);
 +         break;
