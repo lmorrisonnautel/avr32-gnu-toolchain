@@ -6690,7 +6690,7 @@
 +  "frsqrta.s %1, %0")
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.h
-@@ -0,0 +1,3212 @@
+@@ -0,0 +1,3213 @@
 +/*
 +   Definitions of target machine for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -9889,7 +9889,8 @@
 +  AVR32_BUILTIN_MEMC,
 +  AVR32_BUILTIN_MEMT,
 +  AVR32_BUILTIN_SLEEP,
-+  AVR32_BUILTIN_DELAY_CYCLES
++  AVR32_BUILTIN_DELAY_CYCLES,
++  AVR32_BUILTIN_MAX
 +};
 +
 +
@@ -9905,7 +9906,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,9566 @@
+@@ -0,0 +1,9591 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -10999,6 +11000,9 @@
 +#undef  TARGET_EXPAND_BUILTIN
 +#define TARGET_EXPAND_BUILTIN avr32_expand_builtin
 +
++#undef TARGET_BUILTIN_DECL
++#define TARGET_BUILTIN_DECL avr32_builtin_decl
++
 +tree int_ftype_int, int_ftype_void, short_ftype_short, void_ftype_int_int,
 +  void_ftype_ptr_int;
 +tree void_ftype_int, void_ftype_ulong, void_ftype_void, int_ftype_ptr_int;
@@ -11010,16 +11014,36 @@
 +tree int_ftype_int_int_int, longlong_ftype_longlong_int_short;
 +tree longlong_ftype_longlong_short_short, int_ftype_int_short_short;
 +
++/* Declarations for the machine builtins, indexed by their builtin code.
++   Link-time optimization names a builtin by that code and asks for the
++   declaration back.  */
++static GTY(()) tree avr32_builtin_decls[AVR32_BUILTIN_MAX];
++
++static tree
++avr32_builtin_decl (unsigned code, bool initialize_p ATTRIBUTE_UNUSED)
++{
++  if (code >= AVR32_BUILTIN_MAX)
++    return error_mark_node;
++
++  return avr32_builtin_decls[code];
++}
++
 +#define def_builtin(NAME, TYPE, CODE)					\
-+  add_builtin_function ((NAME), (TYPE), (CODE),                          \
-+                       BUILT_IN_MD, NULL, NULL_TREE)
++  do									\
++    {									\
++      avr32_builtin_decls[CODE]						\
++	= add_builtin_function ((NAME), (TYPE), (CODE),			\
++				BUILT_IN_MD, NULL, NULL_TREE);		\
++    }									\
++  while (0)
 +
 +#define def_mbuiltin(MASK, NAME, TYPE, CODE)				\
 +  do									\
 +    {									\
 +      if ((MASK))							\
-+	add_builtin_function ((NAME), (TYPE), (CODE),                   \
-+                              BUILT_IN_MD, NULL, NULL_TREE);            \
++	avr32_builtin_decls[CODE]					\
++	  = add_builtin_function ((NAME), (TYPE), (CODE),		\
++				  BUILT_IN_MD, NULL, NULL_TREE);	\
 +    }									\
 +  while (0)
 +
@@ -19472,6 +19496,8 @@
 +        }
 +    }
 +}
++
++#include "gt-avr32.h"
 --- /dev/null
 +++ b/gcc/config/avr32/avr32-protos.h
 @@ -0,0 +1,196 @@
