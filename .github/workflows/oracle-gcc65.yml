@@ -1,0 +1,49 @@
+name: Codegen oracle gcc65
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Docker image gcc65"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Pull the gcc-6.5 image
+        run: |
+          image="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]'):gcc-6.5"
+          for _ in $(seq 1 50); do
+            docker pull "${image}" && exit 0
+            sleep 30
+          done
+          exit 1
+
+      - name: Compile the corpus
+        run: |
+          image="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]'):gcc-6.5"
+          docker run --rm \
+            -v "${PWD}/oracle:/oracle" \
+            -w /oracle \
+            -e ORACLE_PROFILE=gcc6 \
+            --entrypoint /bin/bash \
+            "${image}" \
+            /oracle/check.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oracle-gcc65-output
+          path: |
+            oracle/baseline-gcc49
+            oracle/out
+          if-no-files-found: ignore

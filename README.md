@@ -70,6 +70,8 @@ Published tags are the names in [`image-tags`](image-tags) for the commit that w
 
 `binutils-2.30` keeps that GCC 4.9.4 backend and Newlib 1.16.0 and builds them with Binutils 2.30, the release that was current when GCC 6.5 shipped. Its codegen oracle compares `oracle/baseline-gcc49`. `gcc-4.9` stays on Binutils 2.25.1.
 
+`gcc-6.5` is GCC 6.5.0 and Binutils 2.30, still with Newlib 1.16.0. C++14 is the default dialect. Its oracle runs the gcc-4.9 UC3 contract and compares `oracle/baseline-gcc49`, and it also links a `-std=c++14` program built with `-fno-exceptions -fno-rtti`. Register allocation stays reload, and exceptions stay setjmp/longjmp.
+
 Git tag `v3.4.3.820` is the source snapshot for that image. Pushing `main`, pushing a `v*` tag, or running the workflow by hand publishes whatever [`image-tags`](image-tags) lists on that commit. A later port lists its own tags and leaves `3.4.3.820` off the list, so it does not replace the official image. Re-run the workflow on git tag `v3.4.3.820` to publish the official image again.
 
 The package is public: `ghcr.io/lmorrisonnautel/avr32-gnu-toolchain`. A newly created GHCR package starts private, so a later package needs its visibility set to public before other CI jobs can pull it.
@@ -87,7 +89,7 @@ Microchip did not publish a separate 3.4.3 compiler patch tarball. The 3.4.3.820
 
 ## Later compiler ports
 
-`gcc-4.9` is that later compiler for C++11. C++14, and a C library newer than Newlib 1.16.0, are the next ports. The Jessie builder and the Bookworm runtime stay useful for them: the runtime image does not have to stay on Debian 8 once the host tools can be built on a newer compiler.
+`gcc-4.9` is that later compiler for C++11. `gcc-6.5` is the C++14 compiler. A C library newer than Newlib 1.16.0 is the next port. The Jessie builder and the Bookworm runtime stay useful for them: the runtime image does not have to stay on Debian 8 once the host tools can be built on a newer compiler.
 
 Keep this recipe available when that work starts:
 
