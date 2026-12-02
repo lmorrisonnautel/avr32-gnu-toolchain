@@ -145,7 +145,7 @@ diff -ruN a/bfd/elf-bfd.h b/bfd/elf-bfd.h
 diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 --- a/bfd/elf32-avr32.c
 +++ b/bfd/elf32-avr32.c
-@@ -0,0 +1,3928 @@
+@@ -0,0 +1,3931 @@
 +/* AVR32-specific support for 32-bit ELF.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +
@@ -438,6 +438,17 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  int refcount;
 +  bfd_signed_vma offset;
 +};
++
++struct elf_avr32_obj_tdata
++{
++  struct elf_obj_tdata root;
++
++  /* For each local symbol, the fragment where it is defined.  */
++  struct fragment **local_sym_frag;
++};
++
++#define avr32_elf_tdata(abfd) \
++  ((struct elf_avr32_obj_tdata *) (abfd)->tdata.any)
 +
 +struct elf_avr32_link_hash_entry
 +{
@@ -1548,7 +1559,8 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +    free (isymbuf);
 +}
 +
-+/* Data structures used during relaxation. */
++
++/* Data structures used during relaxation. */
 +
 +enum relax_state_id {
 +  RS_ERROR = -1,
@@ -1668,7 +1680,8 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  struct avr32_relax_data relax_data;
 +};
 +
-+/* Relax state definitions */
++
++/* Relax state definitions */
 +
 +#define PIC_MOV2_OPCODE		0xe0600000
 +#define PIC_MOV2_MASK		0xe1e00000
@@ -1825,7 +1838,8 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  return &sdata->relax_data;
 +}
 +
-+/* Link-time relaxation */
++
++/* Link-time relaxation */
 +
 +static bfd_boolean
 +avr32_elf_relax_section(bfd *abfd, asection *sec,
@@ -4001,17 +4015,6 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  return TRUE;
 +}
 +
-+
-+struct elf_avr32_obj_tdata
-+{
-+  struct elf_obj_tdata root;
-+
-+  /* For each local symbol, the fragment where it is defined.  */
-+  struct fragment **local_sym_frag;
-+};
-+
-+#define avr32_elf_tdata(abfd) \
-+  ((struct elf_avr32_obj_tdata *) (abfd)->tdata.any)
 +
 +static bfd_boolean
 +avr32_elf_mkobject (bfd *abfd)
