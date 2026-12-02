@@ -10096,7 +10096,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 diff -ruN a/gcc/config/avr32/avr32.h b/gcc/config/avr32/avr32.h
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.h
-@@ -0,0 +1,3213 @@
+@@ -0,0 +1,3124 @@
 +/*
 +   Definitions of target machine for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -11226,16 +11226,6 @@ diff -ruN a/gcc/config/avr32/avr32.h b/gcc/config/avr32/avr32.h
 +*/
 +#define INDEX_REG_CLASS BASE_REG_CLASS
 +
-+/*
-+A C expression which defines the machine-dependent operand constraint
-+letters for register classes.  If CHAR is such a letter, the
-+value should be the register class corresponding to it.  Otherwise,
-+the value should be NO_REGS.  The register letter r,
-+corresponding to class GENERAL_REGS, will not be passed
-+to this macro; you do not need to handle it.
-+*/
-+#define REG_CLASS_FROM_LETTER(CHAR) NO_REGS
-+
 +/* These assume that REGNO is a hard or pseudo reg number.
 +   They give nonzero only if REGNO is a hard reg of the suitable class
 +   or a pseudo reg currently allocated to a suitable hard reg.
@@ -11315,89 +11305,10 @@ diff -ruN a/gcc/config/avr32/avr32.h b/gcc/config/avr32/avr32.h
 +  (unsigned int)((GET_MODE_SIZE(MODE) + UNITS_PER_WORD - 1) / UNITS_PER_WORD)
 +
 +
-+/*
-+  Using CONST_OK_FOR_CONSTRAINT_P instead of CONS_OK_FOR_LETTER_P
-+  in order to support constraints with more than one letter.
-+  Only two letters are then used for constant constraints,
-+  the letter 'K' and the letter 'I'. The constraint starting with
-+  these letters must consist of four characters. The character following
-+  'K' or 'I' must be either 'u' (unsigned) or 's' (signed) to specify
-+  if the constant is zero or sign extended. The last two characters specify
-+  the length in bits of the constant. The base constraint letter 'I' means
-+  that this is an negated constant, meaning that actually -VAL should be
-+  checked to lie withing the valid range instead of VAL which is used when
-+  'K' is the base constraint letter.
-+
-+*/
-+
-+#define CONSTRAINT_LEN(C, STR)				\
-+  ( ((C) == 'K' || (C) == 'I') ?  4 :			\
-+    ((C) == 'R') ?  5 :					\
-+    ((C) == 'P') ? -1 :                                 \
-+    DEFAULT_CONSTRAINT_LEN((C), (STR)) )
-+
-+#define CONST_OK_FOR_CONSTRAINT_P(VALUE, C, STR)	\
-+  avr32_const_ok_for_constraint_p(VALUE, C, STR)
-+
-+/*
-+A C expression that defines the machine-dependent operand constraint
-+letters that specify particular ranges of const_double values ('G' or 'H').
-+
-+If C is one of those letters, the expression should check that
-+VALUE, an RTX of code const_double, is in the appropriate
-+range and return 1 if so, 0 otherwise.  If C is not one of those
-+letters, the value should be 0 regardless of VALUE.
-+
-+const_double is used for all floating-point constants and for
-+DImode fixed-point constants.  A given letter can accept either
-+or both kinds of values.  It can use GET_MODE to distinguish
-+between these kinds.
-+*/
-+#define CONST_DOUBLE_OK_FOR_LETTER_P(OP, C) \
-+  ((C) == 'G' ? avr32_const_double_immediate(OP) : 0)
-+
-+/*
-+A C expression that defines the optional machine-dependent constraint
-+letters that can be used to segregate specific types of operands, usually
-+memory references, for the target machine.  Any letter that is not
-+elsewhere defined and not matched by REG_CLASS_FROM_LETTER
-+may be used.  Normally this macro will not be defined.
-+
-+If it is required for a particular target machine, it should return 1
-+if VALUE corresponds to the operand type represented by the
-+constraint letter C.  If C is not defined as an extra
-+constraint, the value returned should be 0 regardless of VALUE.
-+
-+For example, on the ROMP, load instructions cannot have their output
-+in r0 if the memory reference contains a symbolic address.  Constraint
-+letter 'Q' is defined as representing a memory address that does
-+not contain a symbolic address.  An alternative is specified with
-+a 'Q' constraint on the input and 'r' on the output.  The next
-+alternative specifies 'm' on the input and a register class that
-+does not include r0 on the output.
-+*/
-+#define EXTRA_CONSTRAINT_STR(OP, C, STR)				\
-+  ((C) == 'W' ? avr32_address_operand(OP, GET_MODE(OP)) :		\
-+   (C) == 'R' ? (avr32_indirect_register_operand(OP, GET_MODE(OP)) ||	\
-+                 (avr32_imm_disp_memory_operand(OP, GET_MODE(OP))	\
-+                  && avr32_const_ok_for_constraint_p(			\
-+				INTVAL(XEXP(XEXP(OP, 0), 1)),		\
-+				(STR)[1], &(STR)[1]))) :		\
-+   (C) == 'S' ? avr32_indexed_memory_operand(OP, GET_MODE(OP)) :	\
-+   (C) == 'T' ? avr32_const_pool_ref_operand(OP, GET_MODE(OP)) :	\
-+   (C) == 'U' ? SYMBOL_REF_RCALL_FUNCTION_P(OP) :			\
-+   (C) == 'Z' ? avr32_cop_memory_operand(OP, GET_MODE(OP)) :		\
-+   (C) == 'Q' ? avr32_non_rmw_memory_operand(OP, GET_MODE(OP)) :		\
-+   (C) == 'Y' ? avr32_rmw_memory_operand(OP, GET_MODE(OP)) :            \
-+   0)
-+
-+
-+#define EXTRA_MEMORY_CONSTRAINT(C, STR) ( ((C) == 'R') ||               \
-+                                          ((C) == 'Q') ||               \
-+                                          ((C) == 'S') ||               \
-+                                          ((C) == 'Y') ||               \
-+                                          ((C) == 'Z') )
-+
++/* Operand constraints are in constraints.md.  GCC 6 poisons the
++   letter macros, and genpreds emits CONSTRAINT_LEN and
++   CONST_OK_FOR_CONSTRAINT_P from the named constraints.  The register
++   letter r is the only register constraint.  */
 +
 +/* Returns nonzero if op is a function SYMBOL_REF which
 +   can be called using an rcall instruction */
@@ -13313,7 +13224,7 @@ diff -ruN a/gcc/config/avr32/avr32.h b/gcc/config/avr32/avr32.h
 diff -ruN a/gcc/config/avr32/avr32.md b/gcc/config/avr32/avr32.md
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
-@@ -0,0 +1,5448 @@
+@@ -0,0 +1,5449 @@
 +;;   AVR32 machine description file.
 +;;   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +;;
@@ -13498,6 +13409,7 @@ diff -ruN a/gcc/config/avr32/avr32.md b/gcc/config/avr32/avr32.md
 +
 +;; Load the predicates
 +(include "predicates.md")
++(include "constraints.md")
 +
 +
 +;;******************************************************************************
@@ -18863,6 +18775,228 @@ diff -ruN a/gcc/config/avr32/avr32.opt b/gcc/config/avr32/avr32.opt
 +mlist-devices
 +Target RejectNegative Var(avr32_list_supported_parts)
 +Print the list of parts supported while printing --target-help.
+diff -ruN a/gcc/config/avr32/constraints.md b/gcc/config/avr32/constraints.md
+--- /dev/null
++++ b/gcc/config/avr32/constraints.md
+@@ -0,0 +1,218 @@
++;; AVR32 operand constraints.
++;; Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
++;;
++;; This file is part of GCC.
++;;
++;; This program is free software; you can redistribute it and/or modify
++;; it under the terms of the GNU General Public License as published by
++;; the Free Software Foundation; either version 2 of the License, or
++;; (at your option) any later version.
++;;
++;; Names beginning with K or I are four characters.  The second character
++;; is u for a zero-extended range or s for a sign-extended range, and the
++;; last two characters are the width in bits.  I checks the negated value.
++;; Names beginning with R are five characters.  The last four characters
++;; are the displacement constraint.
++
++(define_constraint "Ks08"
++  "A sign-extended 8-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ks08\")")))
++
++(define_constraint "Ks11"
++  "A sign-extended 11-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ks11\")")))
++
++(define_constraint "Ks12"
++  "A sign-extended 12-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ks12\")")))
++
++(define_constraint "Ks13"
++  "A sign-extended 13-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ks13\")")))
++
++(define_constraint "Ks14"
++  "A sign-extended 14-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ks14\")")))
++
++(define_constraint "Ks16"
++  "A sign-extended 16-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ks16\")")))
++
++(define_constraint "Ks17"
++  "A sign-extended 17-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ks17\")")))
++
++(define_constraint "Ks21"
++  "A sign-extended 21-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ks21\")")))
++
++(define_constraint "Ku02"
++  "A zero-extended 2-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ku02\")")))
++
++(define_constraint "Ku03"
++  "A zero-extended 3-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ku03\")")))
++
++(define_constraint "Ku04"
++  "A zero-extended 4-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ku04\")")))
++
++(define_constraint "Ku05"
++  "A zero-extended 5-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ku05\")")))
++
++(define_constraint "Ku07"
++  "A zero-extended 7-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ku07\")")))
++
++(define_constraint "Ku08"
++  "A zero-extended 8-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ku08\")")))
++
++(define_constraint "Ku10"
++  "A zero-extended 10-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ku10\")")))
++
++(define_constraint "Ku16"
++  "A zero-extended 16-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ku16\")")))
++
++(define_constraint "Ku20"
++  "A zero-extended 20-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'K', \"Ku20\")")))
++
++(define_constraint "Is08"
++  "The negation of a sign-extended 8-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'I', \"Is08\")")))
++
++(define_constraint "Is16"
++  "The negation of a sign-extended 16-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'I', \"Is16\")")))
++
++(define_constraint "Is21"
++  "The negation of a sign-extended 21-bit integer constant."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'I', \"Is21\")")))
++
++(define_constraint "J"
++  "An integer constant whose high 16 bits form the value."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'J', \"J\")")))
++
++(define_constraint "L"
++  "An integer constant whose low 16 bits are set."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'L', \"L\")")))
++
++(define_constraint "M"
++  "An integer constant that masks the upper bits."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'M', \"M\")")))
++
++(define_constraint "N"
++  "An integer constant with one bit clear."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'N', \"N\")")))
++
++(define_constraint "O"
++  "An integer constant with one bit set."
++  (and (match_code "const_int")
++       (match_test "avr32_const_ok_for_constraint_p (ival, 'O', \"O\")")))
++
++(define_constraint "G"
++  "A floating-point constant the AVR32 assembler can emit."
++  (and (match_code "const_double")
++       (match_test "avr32_const_double_immediate (op)")))
++
++(define_memory_constraint "RKs10"
++  "Indirect or displaced memory whose displacement satisfies Ks10."
++  (and (match_code "mem")
++       (match_test "avr32_indirect_register_operand (op, GET_MODE (op)) || (avr32_imm_disp_memory_operand (op, GET_MODE (op)) && avr32_const_ok_for_constraint_p (INTVAL (XEXP (XEXP (op, 0), 1)), \"RKs10\"[1], \"RKs10\" + 1))")))
++
++(define_memory_constraint "RKs13"
++  "Indirect or displaced memory whose displacement satisfies Ks13."
++  (and (match_code "mem")
++       (match_test "avr32_indirect_register_operand (op, GET_MODE (op)) || (avr32_imm_disp_memory_operand (op, GET_MODE (op)) && avr32_const_ok_for_constraint_p (INTVAL (XEXP (XEXP (op, 0), 1)), \"RKs13\"[1], \"RKs13\" + 1))")))
++
++(define_memory_constraint "RKs14"
++  "Indirect or displaced memory whose displacement satisfies Ks14."
++  (and (match_code "mem")
++       (match_test "avr32_indirect_register_operand (op, GET_MODE (op)) || (avr32_imm_disp_memory_operand (op, GET_MODE (op)) && avr32_const_ok_for_constraint_p (INTVAL (XEXP (XEXP (op, 0), 1)), \"RKs14\"[1], \"RKs14\" + 1))")))
++
++(define_memory_constraint "RKs16"
++  "Indirect or displaced memory whose displacement satisfies Ks16."
++  (and (match_code "mem")
++       (match_test "avr32_indirect_register_operand (op, GET_MODE (op)) || (avr32_imm_disp_memory_operand (op, GET_MODE (op)) && avr32_const_ok_for_constraint_p (INTVAL (XEXP (XEXP (op, 0), 1)), \"RKs16\"[1], \"RKs16\" + 1))")))
++
++(define_memory_constraint "RKu00"
++  "Indirect or displaced memory whose displacement satisfies Ku00."
++  (and (match_code "mem")
++       (match_test "avr32_indirect_register_operand (op, GET_MODE (op)) || (avr32_imm_disp_memory_operand (op, GET_MODE (op)) && avr32_const_ok_for_constraint_p (INTVAL (XEXP (XEXP (op, 0), 1)), \"RKu00\"[1], \"RKu00\" + 1))")))
++
++(define_memory_constraint "RKu09"
++  "Indirect or displaced memory whose displacement satisfies Ku09."
++  (and (match_code "mem")
++       (match_test "avr32_indirect_register_operand (op, GET_MODE (op)) || (avr32_imm_disp_memory_operand (op, GET_MODE (op)) && avr32_const_ok_for_constraint_p (INTVAL (XEXP (XEXP (op, 0), 1)), \"RKu09\"[1], \"RKu09\" + 1))")))
++
++(define_memory_constraint "RKu10"
++  "Indirect or displaced memory whose displacement satisfies Ku10."
++  (and (match_code "mem")
++       (match_test "avr32_indirect_register_operand (op, GET_MODE (op)) || (avr32_imm_disp_memory_operand (op, GET_MODE (op)) && avr32_const_ok_for_constraint_p (INTVAL (XEXP (XEXP (op, 0), 1)), \"RKu10\"[1], \"RKu10\" + 1))")))
++
++(define_memory_constraint "RKu11"
++  "Indirect or displaced memory whose displacement satisfies Ku11."
++  (and (match_code "mem")
++       (match_test "avr32_indirect_register_operand (op, GET_MODE (op)) || (avr32_imm_disp_memory_operand (op, GET_MODE (op)) && avr32_const_ok_for_constraint_p (INTVAL (XEXP (XEXP (op, 0), 1)), \"RKu11\"[1], \"RKu11\" + 1))")))
++
++(define_memory_constraint "Q"
++  "A memory operand that is not an RMW address."
++  (and (match_code "mem")
++       (match_test "avr32_non_rmw_memory_operand (op, GET_MODE (op))")))
++
++(define_memory_constraint "S"
++  "An indexed memory operand."
++  (and (match_code "mem")
++       (match_test "avr32_indexed_memory_operand (op, GET_MODE (op))")))
++
++(define_memory_constraint "Y"
++  "An RMW memory operand."
++  (and (match_code "mem")
++       (match_test "avr32_rmw_memory_operand (op, GET_MODE (op))")))
++
++(define_memory_constraint "Z"
++  "A coprocessor memory operand."
++  (and (match_code "mem")
++       (match_test "avr32_cop_memory_operand (op, GET_MODE (op))")))
++
++(define_constraint "W"
++  "An address operand for lda.w and call."
++  (match_test "avr32_address_operand (op, GET_MODE (op))"))
++
++(define_constraint "T"
++  "A constant-pool reference."
++  (match_test "avr32_const_pool_ref_operand (op, GET_MODE (op))"))
++
++(define_constraint "U"
++  "A local function symbol that rcall can reach."
++  (match_test "SYMBOL_REF_RCALL_FUNCTION_P (op)"))
++
 diff -ruN a/gcc/config/avr32/predicates.md b/gcc/config/avr32/predicates.md
 --- /dev/null
 +++ b/gcc/config/avr32/predicates.md
