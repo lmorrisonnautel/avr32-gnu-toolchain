@@ -383,7 +383,7 @@ diff -ruN a/gcc/config/avr32/avr32-protos.h b/gcc/config/avr32/avr32-protos.h
 diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,9725 @@
+@@ -0,0 +1,9726 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -1278,10 +1278,11 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +
 +
 +static bool
-+avr32_rtx_costs (rtx x, int code, int outer_code, int opno ATTRIBUTE_UNUSED,
++avr32_rtx_costs (rtx x, machine_mode mode ATTRIBUTE_UNUSED,
++		 int outer_code, int opno ATTRIBUTE_UNUSED,
 +		 int *total, bool speed ATTRIBUTE_UNUSED)
 +{
-+  *total = avr32_rtx_costs_1 (x, (enum rtx_code) code, (enum rtx_code) outer_code);
++  *total = avr32_rtx_costs_1 (x, GET_CODE (x), (enum rtx_code) outer_code);
 +  return true;
 +}
 +
@@ -7506,7 +7507,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +                          }
 +                         else
 +                          {
-+                            link = NULL_RTX;
++                            link = NULL;
 +                            break;
 +                          }
 +                       }
@@ -8371,12 +8372,12 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +    : rtl_opt_pass (avr32_pass_data_cond_exec, ctxt)
 +  {}
 +
-+  bool gate ()
++  bool gate (function *)
 +  {
 +    return optimize > 0 && TARGET_V2_INSNS;
 +  }
 +
-+  unsigned int execute ()
++  unsigned int execute (function *)
 +  {
 +    avr32_cond_exec ();
 +    return 0;
@@ -8877,7 +8878,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +	push_minipool_barrier (insn, address);
 +      else if (INSN_P (insn))
 +	{
-+	  rtx table;
++	  rtx_insn *table;
 +
 +	  note_invalid_constants (insn, address, true);
 +	  address += get_attr_length (insn);
