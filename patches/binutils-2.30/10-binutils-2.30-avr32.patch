@@ -4273,7 +4273,7 @@ diff -ruN a/gas/Makefile.am b/gas/Makefile.am
 diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 --- a/gas/config/tc-avr32.c
 +++ b/gas/config/tc-avr32.c
-@@ -0,0 +1,4895 @@
+@@ -0,0 +1,4907 @@
 +/* Assembler implementation for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
 +
@@ -8843,6 +8843,18 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +    default:
 +      * sizeP = 0;
 +      return _("Bad call to md_atof()");
++  }
++
++  /* GCC's constant pool prints a quiet or signaling NaN as QNaN or
++     SNaN.  The generic IEEE parser accepts NaN.  */
++  {
++    char *p = input_line_pointer;
++
++    if (*p == '+' || *p == '-')
++      ++p;
++    if ((*p == 'Q' || *p == 'q' || *p == 'S' || *p == 's')
++	&& strncasecmp (p + 1, "nan", 3) == 0)
++      memmove (p, p + 1, strlen (p + 1) + 1);
 +  }
 +
 +  t = atof_ieee (input_line_pointer, type, words);
