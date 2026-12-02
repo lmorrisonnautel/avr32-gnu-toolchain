@@ -68,6 +68,7 @@ awk '
     gsub(/Binutils 2\.23\.1/, "Binutils 2.30")
     gsub(/gcc-4\.4\.7/, "gcc-6.5.0")
     gsub(/GCC 4\.4\.7/, "GCC 6.5.0")
+    gsub(/gcc-6\.5\.0\.tar\.bz2/, "gcc-6.5.0.tar.xz")
     print
   }
 ' /sources/build-toolchain.sh > /tmp/build-toolchain-gcc65.sh
