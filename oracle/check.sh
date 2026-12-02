@@ -4,7 +4,8 @@
 # ORACLE_PROFILE=fixes checks the 4.4.7-fixes image, including the constant
 # mems repair, and uses oracle/baseline-fixes.
 # ORACLE_PROFILE=gcc49 checks the GCC 4.9.4 image: the same UC3 contract,
-# the absolute mems repair, a C++11 language link, and one SJLJ throw.
+# the absolute mems repair, a C++11 language link, one SJLJ throw, and
+# that a direct call and an address load use the call and lda.w pseudos.
 # Its mnemonic baseline is oracle/baseline-gcc49, recorded only when
 # ORACLE_RECORD=1. A missing baseline does not compare summaries with GCC 4.4.7.
 # ORACLE_RECORD=1 writes that profile's baseline. A missing baseline records
@@ -361,6 +362,39 @@ if [[ ${profile} == gcc49 ]]; then
         fi
         if avr32-nm "${out}/sjlj-${opt}.elf" | grep -q '__gxx_personality_v0'; then
             note "SJLJ probe at -${opt} uses DWARF personality __gxx_personality_v0"
+        fi
+    done
+
+    # Gas records lda.w as R_AVR32_32_CPENT plus R_AVR32_9W_CP, and call
+    # as R_AVR32_32_CPENT plus R_AVR32_CPCALL.
+    for opt in O2 Os; do
+        asm=${out}/addr-pseudo-${opt}.s
+        obj=${out}/addr-pseudo-${opt}.o
+        if ! avr32-gcc -mpart=uc3a0512 -"${opt}" -S \
+            "${src}/addr-pseudo.c" -o "${asm}"; then
+            note "address pseudo probe failed to compile at -${opt}"
+            continue
+        fi
+        if ! grep -q $'\tlda\.w\t' "${asm}"; then
+            note "address pseudo probe at -${opt} does not use lda.w"
+        fi
+        if ! grep -q $'\tcall\t' "${asm}"; then
+            note "address pseudo probe at -${opt} does not use call"
+        fi
+        if ! avr32-gcc -mpart=uc3a0512 -"${opt}" -c \
+            "${src}/addr-pseudo.c" -o "${obj}"; then
+            note "address pseudo probe failed to assemble at -${opt}"
+            continue
+        fi
+        relocs=$(avr32-readelf -r "${obj}")
+        if ! printf '%s\n' "${relocs}" | grep -q 'R_AVR32_32_CPENT'; then
+            note "address pseudo probe at -${opt} has no R_AVR32_32_CPENT"
+        fi
+        if ! printf '%s\n' "${relocs}" | grep -q 'R_AVR32_9W_CP'; then
+            note "address pseudo probe at -${opt} has no R_AVR32_9W_CP"
+        fi
+        if ! printf '%s\n' "${relocs}" | grep -q 'R_AVR32_CPCALL'; then
+            note "address pseudo probe at -${opt} has no R_AVR32_CPCALL"
         fi
     done
 fi

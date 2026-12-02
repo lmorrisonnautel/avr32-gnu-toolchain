@@ -128,7 +128,7 @@
  }
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
-@@ -0,0 +1,5441 @@
+@@ -0,0 +1,5447 @@
 +;;   AVR32 machine description file.
 +;;   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +;;
@@ -3615,7 +3615,10 @@
 +
 +      if (!SYMBOL_REF_RCALL_FUNCTION_P(operands[0]) )
 +      {
-+        if (optimize_size && GET_CODE(call_address) == SYMBOL_REF )
++        /* A pooled symbol becomes mcall of a .long.  call names the
++           symbol, and gas emits the reloc the linker already relaxes.  */
++        if (optimize_size && GET_CODE(call_address) == SYMBOL_REF
++            && !TARGET_HAS_ASM_ADDR_PSEUDOS)
 +        {
 +          call_address = force_const_mem(SImode, call_address);
 +        } 
@@ -3677,8 +3680,11 @@
 +      }
 +
 +      if ( !SYMBOL_REF_RCALL_FUNCTION_P(operands[1]) ){
++        /* A pooled symbol becomes mcall of a .long.  call names the
++           symbol, and gas emits the reloc the linker already relaxes.  */
 +        if ( optimize_size &&
-+             GET_CODE(call_address) == SYMBOL_REF){
++             GET_CODE(call_address) == SYMBOL_REF &&
++             !TARGET_HAS_ASM_ADDR_PSEUDOS){
 +          call_address = force_const_mem(SImode, call_address);
 +        } else {
 +          call_address = force_reg(SImode, call_address);
@@ -9913,7 +9919,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,9433 @@
+@@ -0,0 +1,9654 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -17208,6 +17214,215 @@
 +}
 +
 +
++/* Value of a constant-pool reference, or NULL if OP is not one.  */
++static rtx
++avr32_pool_constant (rtx op)
++{
++  rtx val;
++
++  if (op == NULL_RTX || !avr32_const_pool_ref_operand (op, GET_MODE (op)))
++    return NULL_RTX;
++
++  val = avoid_constant_pool_reference (op);
++  if (val != op)
++    return val;
++
++  if (MEM_P (op)
++      && GET_CODE (XEXP (op, 0)) == SYMBOL_REF
++      && CONSTANT_POOL_ADDRESS_P (XEXP (op, 0)))
++    return get_pool_constant (XEXP (op, 0));
++
++  return NULL_RTX;
++}
++
++
++/* Split an address constant into a symbol or label and an addend.
++   The addend is const0_rtx when the address is the symbol itself.  */
++static bool
++avr32_split_address (rtx val, rtx *base, rtx *offset)
++{
++  rtx x, a, b;
++
++  *base = NULL_RTX;
++  *offset = const0_rtx;
++  if (val == NULL_RTX)
++    return false;
++
++  x = val;
++  if (GET_CODE (x) == CONST)
++    x = XEXP (x, 0);
++
++  if (GET_CODE (x) == SYMBOL_REF || GET_CODE (x) == LABEL_REF)
++    {
++      *base = x;
++      return true;
++    }
++
++  if (GET_CODE (x) != PLUS)
++    return false;
++
++  a = XEXP (x, 0);
++  b = XEXP (x, 1);
++  if (GET_CODE (a) == CONST_INT)
++    {
++      rtx tmp = a;
++      a = b;
++      b = tmp;
++    }
++
++  if ((GET_CODE (a) != SYMBOL_REF && GET_CODE (a) != LABEL_REF)
++      || GET_CODE (b) != CONST_INT)
++    return false;
++
++  *base = a;
++  *offset = b;
++  return true;
++}
++
++
++/* Address operand of a call, if PAT is a call.  */
++static rtx *
++avr32_call_address_loc (rtx pat)
++{
++  rtx call;
++
++  if (GET_CODE (pat) == PARALLEL && XVECLEN (pat, 0) > 0)
++    call = XVECEXP (pat, 0, 0);
++  else
++    call = pat;
++
++  if (GET_CODE (call) == SET)
++    call = SET_SRC (call);
++  if (GET_CODE (call) != CALL || !MEM_P (XEXP (call, 0)))
++    return NULL;
++
++  return &XEXP (XEXP (call, 0), 0);
++}
++
++
++static bool
++avr32_recognize (rtx insn)
++{
++  int clobbers = 0;
++  int code = recog (PATTERN (insn), insn, &clobbers);
++
++  if (code < 0 || clobbers != 0)
++    return false;
++
++  INSN_CODE (insn) = code;
++  return true;
++}
++
++
++/* A pool equivalence would tell a later pass to put this address back
++   in memory.  The insn itself is now the reference.  */
++static void
++avr32_drop_pool_notes (rtx insn)
++{
++  rtx note = find_reg_note (insn, REG_EQUAL, NULL_RTX);
++
++  if (note && MEM_P (XEXP (note, 0)))
++    remove_note (insn, note);
++
++  note = find_reg_note (insn, REG_EQUIV, NULL_RTX);
++  if (note && MEM_P (XEXP (note, 0)))
++    remove_note (insn, note);
++}
++
++
++/* An address that reached the constant pool would be emitted as a
++   raw lddpc or mcall aimed at a .long.  Gas cannot tell that word from
++   any other absolute address, so the linker would have to guess.
++   lda.w and call name the address directly.  Gas then emits the
++   constant-pool relocation the existing relaxer already understands.  */
++static void
++avr32_prefer_address_pseudo (rtx insn)
++{
++  rtx pat, val, base, offset, old_src, mov;
++  rtx *loc;
++  int old_code;
++
++  if (!TARGET_HAS_ASM_ADDR_PSEUDOS || !INSN_P (insn))
++    return;
++
++  pat = PATTERN (insn);
++  if (GET_CODE (pat) == SET)
++    {
++      /* Same symbol rtx the call rewrite uses, so the mode is SImode
++         and a numeric pool slot is left alone.  */
++      base = avr32_pool_call_symbol (SET_SRC (pat));
++      if (base)
++	{
++	  old_src = SET_SRC (pat);
++	  old_code = INSN_CODE (insn);
++	  SET_SRC (pat) = base;
++	  if (!avr32_recognize (insn))
++	    {
++	      SET_SRC (pat) = old_src;
++	      INSN_CODE (insn) = old_code;
++	      return;
++	    }
++	  avr32_drop_pool_notes (insn);
++	  return;
++	}
++
++      val = avr32_pool_constant (SET_SRC (pat));
++      if (!avr32_split_address (val, &base, &offset) || INTVAL (offset) == 0)
++	return;
++
++      /* symbol+offset is lda.w of the symbol and an add.  The add
++	 has to fit in one instruction; a larger addend stays in the
++	 pool rather than becoming an unrecognized insn.  */
++      if (!REG_P (SET_DEST (pat))
++	  || !avr32_const_ok_for_constraint_p (INTVAL (offset), 'I', "Is21"))
++	return;
++
++      if (GET_CODE (base) == SYMBOL_REF && GET_MODE (base) != SImode)
++	{
++	  rtx sym = gen_rtx_SYMBOL_REF (SImode, XSTR (base, 0));
++
++	  SYMBOL_REF_FLAGS (sym) = SYMBOL_REF_FLAGS (base);
++	  if (SYMBOL_REF_DECL (base))
++	    SET_SYMBOL_REF_DECL (sym, SYMBOL_REF_DECL (base));
++	  base = sym;
++	}
++
++      old_code = INSN_CODE (insn);
++      mov = emit_insn_before (gen_movsi_internal (SET_DEST (pat), base),
++			      insn);
++      PATTERN (insn) = gen_addsi3 (SET_DEST (pat), SET_DEST (pat), offset);
++      if (!avr32_recognize (mov) || !avr32_recognize (insn))
++	{
++	  PATTERN (insn) = pat;
++	  INSN_CODE (insn) = old_code;
++	  delete_insn (mov);
++	  return;
++	}
++      avr32_drop_pool_notes (insn);
++      return;
++    }
++
++  loc = avr32_call_address_loc (pat);
++  if (loc == NULL)
++    return;
++
++  base = avr32_pool_call_symbol (*loc);
++  if (!base)
++    return;
++
++  old_src = *loc;
++  old_code = INSN_CODE (insn);
++  *loc = base;
++  if (!avr32_recognize (insn))
++    {
++      *loc = old_src;
++      INSN_CODE (insn) = old_code;
++      return;
++    }
++  avr32_drop_pool_notes (insn);
++}
++
++
 +/* Fold a constant-pool load into the following call, then name the
 +   callee so the assembler emits the relaxable call pseudo.
 +
@@ -18096,7 +18311,7 @@
 +static void
 +avr32_reorg (void)
 +{
-+  rtx insn;
++  rtx insn, next;
 +  HOST_WIDE_INT address = 0;
 +  Mfix *fix;
 +
@@ -18109,6 +18324,18 @@
 +  insn = get_insns ();
 +  if (GET_CODE (insn) != NOTE)
 +    abort ();
++
++  /* Do this before the scan below measures lengths.  Replacing a pool
++     load with lda.w changes the instruction from 4 bytes to 8, and the
++     minipool placement has to see the form that will actually be emitted.  */
++  for (insn = next_nonnote_insn (insn); insn; insn = next)
++    {
++      next = next_nonnote_insn (insn);
++      if (INSN_P (insn))
++	avr32_prefer_address_pseudo (insn);
++    }
++
++  insn = get_insns ();
 +
 +  /* Scan all the insns and record the operands that will need fixing.  */
 +  for (insn = next_nonnote_insn (insn); insn; insn = next_nonnote_insn (insn))
