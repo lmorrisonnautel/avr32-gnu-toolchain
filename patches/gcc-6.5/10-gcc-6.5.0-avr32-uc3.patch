@@ -383,7 +383,7 @@ diff -ruN a/gcc/config/avr32/avr32-protos.h b/gcc/config/avr32/avr32-protos.h
 diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,9711 @@
+@@ -0,0 +1,9707 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -3559,8 +3559,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +      if (reglist & (1 << i))
 +	{
 +	  reg = gen_rtx_REG (SImode, INTERNAL_REGNUM (i));
-+	  tmp = gen_rtx_SET (VOIDmode,
-+			     gen_rtx_MEM (SImode,
++	  tmp = gen_rtx_SET (gen_rtx_MEM (SImode,
 +					  plus_constant (Pmode, stack_pointer_rtx,
 +							 4 * index)), reg);
 +	  RTX_FRAME_RELATED_P (tmp) = 1;
@@ -3568,8 +3567,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +	}
 +    }
 +
-+  tmp = gen_rtx_SET (SImode,
-+		     stack_pointer_rtx,
++  tmp = gen_rtx_SET (stack_pointer_rtx,
 +		     gen_rtx_PLUS (SImode,
 +				   stack_pointer_rtx,
 +				   GEN_INT (-4 * nr_regs)));
@@ -3594,7 +3592,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +  if (write_back)
 +    {
 +      XVECEXP (result, 0, 0)
-+	= gen_rtx_SET (GET_MODE (from), from,
++	= gen_rtx_SET (from,
 +		       plus_constant (Pmode, from, count * 4));
 +      i = 1;
 +      count++;
@@ -3606,7 +3604,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +      rtx unspec;
 +      rtx mem = gen_rtx_MEM (SImode, plus_constant (Pmode, from, j * 4));
 +      unspec = gen_rtx_UNSPEC (VOIDmode, gen_rtvec (1, mem), UNSPEC_LDM);
-+      XVECEXP (result, 0, i) = gen_rtx_SET (VOIDmode, regs[j], unspec);
++      XVECEXP (result, 0, i) = gen_rtx_SET (regs[j], unspec);
 +    }
 +
 +  return result;
@@ -3626,7 +3624,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +    {
 +      rtx mem = gen_rtx_MEM (SImode, plus_constant (Pmode, to, j * 4));
 +      XVECEXP (result, 0, i)
-+	= gen_rtx_SET (VOIDmode, mem,
++	= gen_rtx_SET (mem,
 +		       gen_rtx_UNSPEC (VOIDmode,
 +				       gen_rtvec (1, regs[j]),
 +				       UNSPEC_STORE_MULTIPLE));
@@ -3833,8 +3831,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +    {
 +      if (avr32_const_ok_for_constraint_p (get_frame_size (), 'K', "Ks21"))
 +	{
-+	  insn = emit_insn (gen_rtx_SET (SImode,
-+					 stack_pointer_rtx,
++	  insn = emit_insn (gen_rtx_SET (stack_pointer_rtx,
 +					 gen_rtx_PLUS (SImode,
 +						       stack_pointer_rtx,
 +						       gen_rtx_CONST_INT
@@ -3870,13 +3867,12 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +			     gen_rtx_CONST_INT (SImode, get_frame_size ()));
 +	  emit_move_insn (temp_reg, const_pool_entry);
 +
-+	  insn = emit_insn (gen_rtx_SET (SImode,
-+					 stack_pointer_rtx,
++	  insn = emit_insn (gen_rtx_SET (stack_pointer_rtx,
 +					 gen_rtx_MINUS (SImode,
 +							stack_pointer_rtx,
 +							temp_reg)));
 +
-+	  dwarf = gen_rtx_SET (VOIDmode, stack_pointer_rtx,
++	  dwarf = gen_rtx_SET (stack_pointer_rtx,
 +			       gen_rtx_PLUS (SImode, stack_pointer_rtx,
 +					     GEN_INT (-get_frame_size ())));
 +	  REG_NOTES (insn) = alloc_EXPR_LIST (REG_FRAME_RELATED_EXPR,
@@ -8753,7 +8749,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +      src = SET_SRC (single_set (seq[i]));
 +      mem = gen_rtx_MEM (SImode, gen_rtx_PRE_DEC (SImode, base));
 +      MEM_COPY_ATTRIBUTES (mem, SET_DEST (single_set (seq[i])));
-+      pat = gen_rtx_SET (VOIDmode, mem, src);
++      pat = gen_rtx_SET (mem, src);
 +      if (recog (pat, seq[i], &clobbers) < 0 || clobbers != 0)
 +	return 0;
 +    }
@@ -8794,7 +8790,7 @@ diff -ruN a/gcc/config/avr32/avr32.c b/gcc/config/avr32/avr32.c
 +	src = SET_SRC (single_set (seq[idx]));
 +	mem = gen_rtx_MEM (SImode, gen_rtx_PRE_DEC (SImode, base));
 +	MEM_COPY_ATTRIBUTES (mem, SET_DEST (single_set (seq[idx])));
-+	PATTERN (seq[idx]) = gen_rtx_SET (VOIDmode, mem, src);
++	PATTERN (seq[idx]) = gen_rtx_SET (mem, src);
 +	code = recog (PATTERN (seq[idx]), seq[idx], 0);
 +	if (code < 0)
 +	  gcc_unreachable ();
@@ -15842,7 +15838,7 @@ diff -ruN a/gcc/config/avr32/avr32.md b/gcc/config/avr32/avr32.md
 +  dest = operands[3];
 +  if (GET_CODE (dest) != LABEL_REF)
 +    dest = gen_rtx_LABEL_REF (VOIDmode, dest);
-+  emit_jump_insn (gen_rtx_SET (VOIDmode, pc_rtx,
++  emit_jump_insn (gen_rtx_SET (pc_rtx,
 +                               gen_rtx_IF_THEN_ELSE (VOIDmode, cond,
 +                                                     dest, pc_rtx)));
 +  DONE;
@@ -15863,7 +15859,7 @@ diff -ruN a/gcc/config/avr32/avr32.md b/gcc/config/avr32/avr32.md
 +      && code != LEU)
 +    FAIL;
 +  emit_insn (gen_cmp<mode> (operands[2], operands[3]));
-+  emit_insn (gen_rtx_SET (VOIDmode, operands[0],
++  emit_insn (gen_rtx_SET (operands[0],
 +                          gen_rtx_fmt_ee (code, SImode, cc0_rtx, const0_rtx)));
 +  DONE;
 +})
@@ -16850,7 +16846,7 @@ diff -ruN a/gcc/config/avr32/avr32.md b/gcc/config/avr32/avr32.md
 +  {
 +    int i;
 +
-+    emit_call_insn (GEN_CALL (operands[0], const0_rtx, NULL, const0_rtx));
++    emit_call_insn (gen_call (operands[0], const0_rtx));
 +
 +    for (i = 0; i < XVECLEN (operands[2], 0); i++) {
 +      rtx set = XVECEXP (operands[2], 0, i);
