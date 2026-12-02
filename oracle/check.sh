@@ -357,10 +357,15 @@ if [[ ${profile} == gcc49 ]]; then
             note "SJLJ probe failed to link at -${opt}"
             continue
         fi
-        if ! avr32-nm "${out}/sjlj-${opt}.elf" | grep -q '__gxx_personality_sj0'; then
+        # pipefail plus grep -q closes nm's pipe at the first match. On a
+        # linked image that listing is larger than one stdio buffer, so nm
+        # can die with SIGPIPE and the probe looks like it has no personality.
+        nmout=${out}/sjlj-${opt}.nm
+        avr32-nm "${out}/sjlj-${opt}.elf" > "${nmout}"
+        if ! grep -q '__gxx_personality_sj0' "${nmout}"; then
             note "SJLJ probe at -${opt} is not using the setjmp/longjmp personality"
         fi
-        if avr32-nm "${out}/sjlj-${opt}.elf" | grep -q '__gxx_personality_v0'; then
+        if grep -q '__gxx_personality_v0' "${nmout}"; then
             note "SJLJ probe at -${opt} uses DWARF personality __gxx_personality_v0"
         fi
     done
