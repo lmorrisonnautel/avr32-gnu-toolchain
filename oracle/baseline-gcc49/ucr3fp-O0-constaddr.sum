@@ -1,0 +1,4 @@
+load_abs ld.w
+load_abs ldm
+load_abs mov
+load_abs pushm

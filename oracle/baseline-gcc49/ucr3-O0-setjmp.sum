@@ -1,0 +1,9 @@
+jump breq
+jump cp.w
+jump ld.w
+jump mov
+jump popm
+jump pushm
+jump rjmp
+jump st.w
+jump sub

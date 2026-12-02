@@ -1,0 +1,17 @@
+_Z6nestedv lddpc
+_Z6nestedv mcall
+_Z6nestedv mov
+_Z6nestedv pushm
+_Z6nestedv st.w
+_Z7handlerv breq
+_Z7handlerv cp.w
+_Z7handlerv ld.w
+_Z7handlerv lddpc
+_Z7handlerv lddsp
+_Z7handlerv mcall
+_Z7handlerv mov
+_Z7handlerv popm
+_Z7handlerv pushm
+_Z7handlerv stdsp
+_Z7handlerv sub
+_ZN5GuardD1Ev retal

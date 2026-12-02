@@ -1,0 +1,5 @@
+delay_some brne
+delay_some mov
+delay_some nop
+delay_some retal
+delay_some sub

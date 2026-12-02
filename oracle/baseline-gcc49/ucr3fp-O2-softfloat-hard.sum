@@ -1,0 +1,6 @@
+addd add
+addd mcall
+addd popm
+addd pushm
+addf cop
+addf retal

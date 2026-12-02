@@ -1,0 +1,17 @@
+divll add
+divll ld.d
+divll ldm
+divll mcall
+divll mov
+divll pushm
+divll st.d
+divll sub
+shrll ld.w
+shrll ldm
+shrll lsl
+shrll lsr
+shrll mov
+shrll or
+shrll pushm
+shrll st.d
+shrll sub

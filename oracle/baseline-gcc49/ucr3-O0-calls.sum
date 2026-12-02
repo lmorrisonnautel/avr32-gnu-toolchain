@@ -1,0 +1,15 @@
+leaf_add add
+leaf_add ld.w
+leaf_add ldm
+leaf_add mov
+leaf_add pushm
+leaf_add st.w
+leaf_add sub
+many add
+many ld.w
+many ldm
+many mcall
+many mov
+many pushm
+many st.w
+many sub
