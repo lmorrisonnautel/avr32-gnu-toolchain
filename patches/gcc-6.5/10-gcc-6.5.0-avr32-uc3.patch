@@ -13241,7 +13241,7 @@ diff -ruN a/gcc/config/avr32/avr32.h b/gcc/config/avr32/avr32.h
 diff -ruN a/gcc/config/avr32/avr32.md b/gcc/config/avr32/avr32.md
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
-@@ -0,0 +1,5449 @@
+@@ -0,0 +1,5453 @@
 +;;   AVR32 machine description file.
 +;;   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +;;
@@ -16013,11 +16013,15 @@ diff -ruN a/gcc/config/avr32/avr32.md b/gcc/config/avr32/avr32.md
 +;;-----------------------------------------------------------------------------
 +;;
 +;;=============================================================================
++;; %1 prints the low word of a DImode register.  %m1 is the high word.
 +(define_insn "truncdisi2"
-+  [(set (match_operand:SI 0 "register_operand" "")
-+	(truncate:SI (match_operand:DI 1 "general_operand" "")))]
++  [(set (match_operand:SI 0 "register_operand" "=r")
++	(truncate:SI (match_operand:DI 1 "register_operand" "r")))]
 +  ""
-+  "truncdisi2")
++  "mov\t%0, %1"
++  [(set_attr "length" "2")
++   (set_attr "type" "alu")
++   (set_attr "cc" "none")])
 +
 +;;=============================================================================
 +;; Extend
