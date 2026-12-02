@@ -19952,7 +19952,7 @@
 +MULTILIB_EXTRA_OPTS = msoft-float
 --- /dev/null
 +++ b/gcc/common/config/avr32/avr32-common.c
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,54 @@
 +/* Common hooks for AVR32.
 +
 +   This file is part of GCC.
@@ -19992,6 +19992,13 @@
 +
 +#undef TARGET_OPTION_OPTIMIZATION_TABLE
 +#define TARGET_OPTION_OPTIMIZATION_TABLE avr32_option_optimization_table
++
++/* GCC 4.9 copies this into target_flags from the common hook. The same
++   macro in avr32.c is not what opts.c reads, so without this the
++   lda.w and call pseudos stay off and every address is a pool word. */
++#undef TARGET_DEFAULT_TARGET_FLAGS
++#define TARGET_DEFAULT_TARGET_FLAGS \
++  (MASK_HAS_ASM_ADDR_PSEUDOS | MASK_MD_REORG_OPTIMIZATION)
 +
 +/* The UC3 port unwinds through setjmp/longjmp. DWARF2_UNWIND_INFO is 0
 +   in avr32.h; name the mechanism here so the driver and the compiler
