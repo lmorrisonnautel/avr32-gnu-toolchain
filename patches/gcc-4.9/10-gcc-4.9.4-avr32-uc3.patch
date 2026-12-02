@@ -9906,7 +9906,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,9591 @@
+@@ -0,0 +1,9709 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -9965,6 +9965,7 @@
 +
 +#include "target.h"
 +#include "target-def.h"
++#include "targhooks.h"
 +
 +#include <ctype.h>
 +
@@ -12488,6 +12489,21 @@
 +}
 +
 +
++static bool avr32_hard_regno_scratch_ok (unsigned int);
++static bool avr32_can_inline_p (tree, tree);
++static bool avr32_warn_func_return (tree);
++
++/* Peephole scratches, inlining, and the naked-function return warning.
++   An interrupt kind shadows a fixed register set; the other two hooks
++   only care that the function is an interrupt, naked, acall, or
++   flashvault function. */
++#undef TARGET_HARD_REGNO_SCRATCH_OK
++#define TARGET_HARD_REGNO_SCRATCH_OK avr32_hard_regno_scratch_ok
++#undef TARGET_CAN_INLINE_P
++#define TARGET_CAN_INLINE_P avr32_can_inline_p
++#undef TARGET_WARN_FUNC_RETURN
++#define TARGET_WARN_FUNC_RETURN avr32_warn_func_return
++
 +struct gcc_target targetm = TARGET_INITIALIZER;
 +
 +/*
@@ -12769,6 +12785,108 @@
 +    }
 +
 +  return save_reg_mask;
++}
++
++
++/* True when this interrupt kind's hardware already preserved hardware
++   register HW. UC3 (AVR32B) shadows a fixed set. AVR32A has no shadow
++   bank and instead pushes r8-r12 on any interrupt. */
++static bool
++avr32_interrupt_hw_preserved (unsigned long func_type, unsigned int hw)
++{
++  unsigned long kind = AVR32_FUNC_TYPE (func_type);
++
++  if (TARGET_UARCH_AVR32A)
++    return hw >= 8 && hw <= 12;
++
++  if (kind == AVR32_FT_ISR_FULL)
++    return hw == ASM_REGNUM (LR_REGNUM) || (hw >= 1 && hw <= 12);
++
++  if (kind == AVR32_FT_ISR_HALF)
++    return hw == ASM_REGNUM (LR_REGNUM) || (hw >= 8 && hw <= 12);
++
++  return false;
++}
++
++
++static bool
++avr32_decl_has_attr (tree decl, const char *name)
++{
++  if (decl == NULL_TREE || TREE_CODE (decl) != FUNCTION_DECL)
++    return false;
++  if (lookup_attribute (name, DECL_ATTRIBUTES (decl)) != NULL_TREE)
++    return true;
++  return (TREE_TYPE (decl) != NULL_TREE
++	  && lookup_attribute (name, TYPE_ATTRIBUTES (TREE_TYPE (decl)))
++	  != NULL_TREE);
++}
++
++
++static bool
++avr32_decl_is_interrupt (tree decl)
++{
++  return (avr32_decl_has_attr (decl, "interrupt")
++	  || avr32_decl_has_attr (decl, "isr"));
++}
++
++
++/* Peephole2 runs after the prologue. A scratch it invents is not added
++   to the save mask, so a leaf handler with no shadow must not be given
++   a call-clobbered register the prologue left untouched. */
++static bool
++avr32_hard_regno_scratch_ok (unsigned int regno)
++{
++  unsigned int hw;
++  unsigned long func_type;
++  unsigned long saved;
++
++  if (regno > LAST_REGNUM)
++    return false;
++  if (cfun == NULL || cfun->machine == NULL || current_function_decl == NULL)
++    return true;
++
++  func_type = avr32_current_func_type ();
++  if (!IS_INTERRUPT (func_type))
++    return true;
++
++  hw = ASM_REGNUM (regno);
++  if (avr32_interrupt_hw_preserved (func_type, hw))
++    return true;
++
++  saved = avr32_compute_save_reg_mask (1);
++  return (saved & (1UL << hw)) != 0;
++}
++
++
++/* Inlining happens before this prologue exists, so the surviving
++   function gets one prologue and one return. These attributes change
++   which return that is, or remove the prologue entirely. */
++static bool
++avr32_can_inline_p (tree caller, tree callee)
++{
++  static const char *const names[] = {
++    "naked", "acall", "flashvault", "flashvault_impl"
++  };
++  unsigned int i;
++
++  if (!default_target_can_inline_p (caller, callee))
++    return false;
++  if (avr32_decl_is_interrupt (caller) != avr32_decl_is_interrupt (callee))
++    return false;
++  for (i = 0; i < ARRAY_SIZE (names); i++)
++    if (avr32_decl_has_attr (caller, names[i])
++	!= avr32_decl_has_attr (callee, names[i]))
++      return false;
++  return true;
++}
++
++
++/* A naked function supplies its own return. An interrupt still returns
++   with rete, so the normal check stays. */
++static bool
++avr32_warn_func_return (tree decl)
++{
++  return !avr32_decl_has_attr (decl, "naked");
 +}
 +
 +
