@@ -59,19 +59,20 @@ diff -ruN a/gcc/common/config/avr32/avr32-common.c b/gcc/common/config/avr32/avr
 diff -ruN a/gcc/config.gcc b/gcc/config.gcc
 --- a/gcc/config.gcc
 +++ b/gcc/config.gcc
-@@ -1162,6 +1162,11 @@
+@@ -1162,6 +1162,12 @@
  	extra_gcc_objs="driver-avr.o avr-devices.o"
  	extra_objs="avr-devices.o avr-log.o"
  	;;
 +avr32-*-*)
-+	tm_file="dbxelf.h elfos.h avr32/avr32.h avr32/avr32-elf.h"
++	tm_file="dbxelf.h elfos.h newlib-stdint.h avr32/avr32.h avr32/avr32-elf.h"
 +	tmake_file="avr32/t-avr32"
 +	extra_modes="avr32/avr32-modes.def"
++	use_gcc_stdint=provide
 +	;;
  bfin*-elf*)
  	tm_file="${tm_file} dbxelf.h elfos.h newlib-stdint.h bfin/elf.h"
  	tmake_file=bfin/t-bfin-elf
-@@ -3585,6 +3590,9 @@
+@@ -3585,6 +3591,9 @@
  
  supported_defaults=
  case "${target}" in
