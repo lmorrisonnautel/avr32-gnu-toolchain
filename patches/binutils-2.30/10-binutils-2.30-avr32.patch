@@ -145,7 +145,7 @@ diff -ruN a/bfd/elf-bfd.h b/bfd/elf-bfd.h
 diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 --- a/bfd/elf32-avr32.c
 +++ b/bfd/elf32-avr32.c
-@@ -0,0 +1,3931 @@
+@@ -0,0 +1,3857 @@
 +/* AVR32-specific support for 32-bit ELF.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009 Atmel Corporation.
 +
@@ -1013,77 +1013,6 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  return NULL;
 +}
 +
-+/* Update the GOT entry reference counts for the section being removed. */
-+static bfd_boolean
-+avr32_elf_gc_sweep_hook(bfd *abfd,
-+			struct bfd_link_info *info ATTRIBUTE_UNUSED,
-+			asection *sec,
-+			const Elf_Internal_Rela *relocs)
-+{
-+  Elf_Internal_Shdr *symtab_hdr;
-+  struct elf_avr32_link_hash_entry **sym_hashes;
-+  struct got_entry **local_got_ents;
-+  const Elf_Internal_Rela *rel, *relend;
-+
-+  if (!(sec->flags & SEC_ALLOC))
-+    return TRUE;
-+
-+  symtab_hdr = &elf_tdata(abfd)->symtab_hdr;
-+  sym_hashes = (struct elf_avr32_link_hash_entry **)elf_sym_hashes(abfd);
-+  local_got_ents = elf_local_got_ents(abfd);
-+
-+  relend = relocs + sec->reloc_count;
-+  for (rel = relocs; rel < relend; rel++)
-+    {
-+      unsigned long r_symndx;
-+      unsigned int r_type;
-+      struct elf_avr32_link_hash_entry *h = NULL;
-+
-+      r_symndx = ELF32_R_SYM(rel->r_info);
-+      if (r_symndx >= symtab_hdr->sh_info)
-+	{
-+	  h = sym_hashes[r_symndx - symtab_hdr->sh_info];
-+	  while (h->root.root.type == bfd_link_hash_indirect
-+		 || h->root.root.type == bfd_link_hash_warning)
-+	    h = (struct elf_avr32_link_hash_entry *)h->root.root.u.i.link;
-+	}
-+
-+      r_type = ELF32_R_TYPE(rel->r_info);
-+
-+      switch (r_type)
-+	{
-+	case R_AVR32_GOT32:
-+	case R_AVR32_GOT16:
-+	case R_AVR32_GOT8:
-+	case R_AVR32_GOT21S:
-+	case R_AVR32_GOT18SW:
-+	case R_AVR32_GOT16S:
-+	case R_AVR32_GOT7UW:
-+	case R_AVR32_LDA_GOT:
-+	case R_AVR32_GOTCALL:
-+	  if (h)
-+	    h->root.got.glist->refcount--;
-+	  else
-+	    local_got_ents[r_symndx]->refcount--;
-+	  break;
-+
-+	case R_AVR32_32:
-+	  if (bfd_link_dll (info) || h)
-+	    {
-+	      if (h)
-+		h->possibly_dynamic_relocs--;
-+	      else
-+		avr32_elf_hash_table(info)->local_dynamic_relocs--;
-+	    }
-+
-+	default:
-+	  break;
-+	}
-+    }
-+
-+  return TRUE;
-+}
-+
 +/* Sizing and refcounting of dynamic sections */
 +
 +static void
@@ -1559,8 +1488,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +    free (isymbuf);
 +}
 +
-+
-+/* Data structures used during relaxation. */
++/* Data structures used during relaxation. */
 +
 +enum relax_state_id {
 +  RS_ERROR = -1,
@@ -1680,8 +1608,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  struct avr32_relax_data relax_data;
 +};
 +
-+
-+/* Relax state definitions */
++/* Relax state definitions */
 +
 +#define PIC_MOV2_OPCODE		0xe0600000
 +#define PIC_MOV2_MASK		0xe1e00000
@@ -1838,8 +1765,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +  return &sdata->relax_data;
 +}
 +
-+
-+/* Link-time relaxation */
++/* Link-time relaxation */
 +
 +static bfd_boolean
 +avr32_elf_relax_section(bfd *abfd, asection *sec,
@@ -3865,7 +3791,7 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +static bfd_boolean
 +avr32_elf_copy_private_bfd_data(bfd *ibfd, bfd *obfd);
 +static bfd_boolean
-+avr32_elf_merge_private_bfd_data(bfd *ibfd, bfd *obfd);
++avr32_elf_merge_private_bfd_data (bfd *ibfd, struct bfd_link_info *info);
 +static bfd_boolean
 +avr32_elf_print_private_bfd_data(bfd *abfd, void *ptr);
 +
@@ -3891,8 +3817,9 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +   object file when linking.  */
 +
 +static bfd_boolean
-+avr32_elf_merge_private_bfd_data(bfd *ibfd, bfd *obfd)
++avr32_elf_merge_private_bfd_data (bfd *ibfd, struct bfd_link_info *info)
 +{
++  bfd *obfd = info->output_bfd;
 +  flagword out_flags, in_flags;
 +
 +  pr_debug("(0) merge_private_bfd_data: %s -> %s\n",
@@ -4051,7 +3978,6 @@ diff -ruN a/bfd/elf32-avr32.c b/bfd/elf32-avr32.c
 +#define bfd_elf32_new_section_hook		avr32_elf_new_section_hook
 +
 +#define elf_backend_gc_mark_hook		avr32_elf_gc_mark_hook
-+#define elf_backend_gc_sweep_hook		avr32_elf_gc_sweep_hook
 +#define elf_backend_relocate_section	avr32_elf_relocate_section
 +#define elf_backend_copy_indirect_symbol avr32_elf_copy_indirect_symbol
 +#define elf_backend_create_dynamic_sections avr32_elf_create_dynamic_sections
@@ -4347,7 +4273,7 @@ diff -ruN a/gas/Makefile.am b/gas/Makefile.am
 diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 --- a/gas/config/tc-avr32.c
 +++ b/gas/config/tc-avr32.c
-@@ -0,0 +1,4897 @@
+@@ -0,0 +1,4895 @@
 +/* Assembler implementation for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
 +
@@ -4498,7 +4424,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +struct arch_type_s
 +{
 +  /* Architecture name */
-+  char *name;
++  const char *name;
 +  /* Instruction Set Architecture Flags */
 +  unsigned long isa_flags;
 +};
@@ -4506,7 +4432,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +struct part_type_s
 +{
 +  /* Part name */
-+  char *name;
++  const char *name;
 +  /* Architecture type */
 +  unsigned int arch;
 +};
@@ -4699,7 +4625,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +}
 +
 +int
-+md_parse_option (int c, char *arg ATTRIBUTE_UNUSED)
++md_parse_option (int c, const char *arg ATTRIBUTE_UNUSED)
 +{
 +  switch (c)
 +    {
@@ -4710,7 +4636,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +
 +	{
 +	  char *t = s;
-+	  char *arg1 = arg;
++	  const char *arg1 = arg;
 +
 +	  do
 +	    *t = TOLOWER (*arg1++);
@@ -4724,7 +4650,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +                    "Please use '-march=ucr1' instead. "
 +                    "Using arch 'ucr1'\n",
 +                     s);
-+            s="ucr1";
++            strcpy (s, "ucr1");
 +          }
 +
 +	for (i = 0; arch_types[i].name; ++i)
@@ -8888,11 +8814,8 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +/* Equal to MAX_PRECISION in atof-ieee.c */
 +#define MAX_LITTLENUMS 6
 +
-+char *
-+md_atof (type, litP, sizeP)
-+char   type;
-+char * litP;
-+int *  sizeP;
++const char *
++md_atof (int type, char *litP, int *sizeP)
 +{
 +  int              i;
 +  int              prec;
@@ -8937,7 +8860,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +  return 0;
 +}
 +
-+static char *avr32_end_of_match(char *cont, char *what)
++static char *avr32_end_of_match (char *cont, const char *what)
 +{
 +  int len = strlen (what);
 +
@@ -9007,9 +8930,10 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +      else
 +	{
 +	  char c;
++	  char *override;
 +	  input_line_pointer++;
-+	  c = get_symbol_end();
-+	  as_bad (_("unknown relocation override `%s'"), next + 1);
++	  c = get_symbol_name (&override);
++	  as_bad (_("unknown relocation override `%s'"), override);
 +	  *input_line_pointer = c;
 +	  input_line_pointer = next;
 +	  return 0;
@@ -9182,7 +9106,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +
 +  demand_empty_rest_of_line();
 +
-+  obj_elf_change_section (name, type, attr, 0, NULL, 0, 0);
++  obj_elf_change_section (name, type, 0, attr, 0, NULL, 0, 0);
 +#ifdef AVR32_DEBUG
 +  fprintf( stderr, "RSEG: Changed section to %s, type: 0x%x, attr: 0x%x\n",
 +      name, type, attr );
@@ -9196,7 +9120,7 @@ diff -ruN a/gas/config/tc-avr32.c b/gas/config/tc-avr32.c
 +    }
 +
 +  /* Hope not, that is */
-+  assert (now_seg != absolute_section);
++  gas_assert (now_seg != absolute_section);
 +
 +  /* Only make a frag if we HAVE to... */
 +  if (align != 0 && !need_pass_2)
@@ -18156,7 +18080,7 @@ diff -ruN a/include/dis-asm.h b/include/dis-asm.h
  extern void print_riscv_disassembler_options (FILE *);
  extern void print_arm_disassembler_options (FILE *);
 +extern void print_avr32_disassembler_options (FILE *);
-+extern void parse_avr32_disassembler_option (char *);
++extern void parse_avr32_disassembler_option (const char *);
  extern void print_arc_disassembler_options (FILE *);
  extern void print_s390_disassembler_options (FILE *);
  extern void print_wasm32_disassembler_options (FILE *);
@@ -20848,7 +20772,7 @@ diff -ruN a/opcodes/avr32-asm.h b/opcodes/avr32-asm.h
 diff -ruN a/opcodes/avr32-dis.c b/opcodes/avr32-dis.c
 --- a/opcodes/avr32-dis.c
 +++ b/opcodes/avr32-dis.c
-@@ -0,0 +1,916 @@
+@@ -0,0 +1,915 @@
 +/* Print AVR32 instructions for GDB and objdump.
 +   Copyright 2005,2006,2007,2008,2009 Atmel Corporation.
 +
@@ -21683,8 +21607,7 @@ diff -ruN a/opcodes/avr32-dis.c b/opcodes/avr32-dis.c
 +/* Parse an individual disassembler option.  */
 +
 +void
-+parse_avr32_disassembler_option (option)
-+     char * option;
++parse_avr32_disassembler_option (const char *option)
 +{
 +  if (option == NULL)
 +    return;
@@ -21706,7 +21629,7 @@ diff -ruN a/opcodes/avr32-dis.c b/opcodes/avr32-dis.c
 +   or commas.  (Whitespace separators supported for backwards compatibility).  */
 +
 +static void
-+parse_disassembler_options (char *options)
++parse_disassembler_options (const char *options)
 +{
 +  if (options == NULL)
 +    return;
