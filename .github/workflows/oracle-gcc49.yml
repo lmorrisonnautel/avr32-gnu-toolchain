@@ -2,6 +2,11 @@ name: Codegen oracle gcc49
 
 on:
   workflow_dispatch:
+    inputs:
+      record:
+        description: Record oracle/baseline-gcc49 from this image
+        type: boolean
+        default: false
   workflow_run:
     workflows: ["Docker image gcc49"]
     types: [completed]
@@ -19,6 +24,8 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    env:
+      ORACLE_RECORD: ${{ github.event_name == 'workflow_dispatch' && inputs.record && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
