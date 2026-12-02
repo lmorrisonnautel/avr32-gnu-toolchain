@@ -111,21 +111,6 @@
  bfin*-elf*)
  	tmake_file="bfin/t-bfin bfin/t-crtlibid bfin/t-crtstuff t-libgcc-pic t-fdpbit"
  	extra_parts="$extra_parts crtbeginS.o crtendS.o crti.o crtn.o crtlibid.o"
---- a/gcc/var-tracking.c
-+++ b/gcc/var-tracking.c
-@@ -1842,6 +1842,12 @@
-   tree decl = REG_EXPR (loc);
-   HOST_WIDE_INT offset = REG_OFFSET (loc);
- 
-+  /* A tracked value's location can be a hard register that no longer
-+     carries REG_EXPR. DECL_UID of a null decl segfaults. Omitting the
-+     frame pointer frees r7 and reaches this in DImode libgcc code. */
-+  if (!decl)
-+    return;
-+
-   var_reg_decl_set (set, loc, initialized,
- 		    dv_from_decl (decl), offset, set_src, INSERT);
- }
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.md
 @@ -0,0 +1,5448 @@
@@ -9920,7 +9905,7 @@
 +#endif
 --- /dev/null
 +++ b/gcc/config/avr32/avr32.c
-@@ -0,0 +1,9559 @@
+@@ -0,0 +1,9566 @@
 +/*
 +   Target hooks and helper functions for AVR32.
 +   Copyright 2003,2004,2005,2006,2007,2008,2009,2010 Atmel Corporation.
@@ -12509,6 +12494,13 @@
 +int
 +avr32_hard_regno_mode_ok (int regnr, enum machine_mode mode)
 +{
++  /* Hardware r7 is the frame pointer. Once it is omitted, a multi-word
++     value may start there, and variable tracking then records that hard
++     register with no declaration. A single word is still allowed. */
++  if (regnr == FRAME_POINTER_REGNUM
++      && GET_MODE_SIZE (mode) > UNITS_PER_WORD)
++    return 0;
++
 +  switch (mode)
 +    {
 +      case DImode:		/* long long */
