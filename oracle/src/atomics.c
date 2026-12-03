@@ -3,9 +3,21 @@
    word and shift the field out, so the sequence also contains lsr.
    A word exchange is the xchg instruction. */
 
-char avr32_lockfree_1[__atomic_always_lock_free (1, 0) ? 1 : -1];
-char avr32_lockfree_2[__atomic_always_lock_free (2, 0) ? 1 : -1];
-char avr32_lockfree_4[__atomic_always_lock_free (4, 0) ? 1 : -1];
+/* GCC 4.9 and 6.5 fold __atomic_always_lock_free and then reject that
+   bound on a file-scope array, because the call is not an integer
+   constant expression. Inside a function the folded true result is
+   accepted, and a folded false result is still a negative size. */
+
+int
+lockfree_sizes (void)
+{
+  char avr32_lockfree_1[__atomic_always_lock_free (1, 0) ? 1 : -1];
+  char avr32_lockfree_2[__atomic_always_lock_free (2, 0) ? 1 : -1];
+  char avr32_lockfree_4[__atomic_always_lock_free (4, 0) ? 1 : -1];
+
+  return (int) (sizeof avr32_lockfree_1 + sizeof avr32_lockfree_2
+                + sizeof avr32_lockfree_4);
+}
 
 int
 cas_word (int *p, int *expected, int desired)
@@ -82,5 +94,5 @@ main (void)
   add_half (&h, 4);
   add_byte (&b, 5);
   store_byte (&b, 6);
-  return load_word (&w) + h + b;
+  return load_word (&w) + h + b + lockfree_sizes ();
 }
