@@ -1,0 +1,265 @@
+diff -ruN a/configs/devices/avr32-softmmu/default.mak b/configs/devices/avr32-softmmu/default.mak
+--- a/configs/devices/avr32-softmmu/default.mak	2026-03-04 13:59:47.000000000 -0400
++++ b/configs/devices/avr32-softmmu/default.mak	2026-12-03 11:26:04.795140400 -0400
+@@ -3,3 +3,4 @@
+ # Boards:
+ #
+ CONFIG_AVR32EXAMPLE_BOARD=y
++CONFIG_UC3_SIM=y
+diff -ruN a/hw/avr32/Kconfig b/hw/avr32/Kconfig
+--- a/hw/avr32/Kconfig	2026-03-04 13:59:47.000000000 -0400
++++ b/hw/avr32/Kconfig	2026-12-03 11:26:03.794514700 -0400
+@@ -4,3 +4,6 @@
+ config AVR32EXAMPLE_BOARD
+     bool
+     select AVR32EXP_MCU
++
++config UC3_SIM
++    bool
+diff -ruN a/hw/avr32/meson.build b/hw/avr32/meson.build
+--- a/hw/avr32/meson.build	2026-03-04 13:59:47.000000000 -0400
++++ b/hw/avr32/meson.build	2026-12-03 11:26:03.279669300 -0400
+@@ -2,5 +2,6 @@
+ avr32_ss.add(files('boot.c'))
+ avr32_ss.add(files('avr32exp.c'))
+ avr32_ss.add(files('avr32example_board.c'))
++avr32_ss.add(files('uc3_sim.c'))
+ 
+ hw_arch += {'avr32': avr32_ss}
+diff -ruN a/hw/avr32/uc3_sim.c b/hw/avr32/uc3_sim.c
+--- a/hw/avr32/uc3_sim.c	1969-12-31 20:00:00.000000000 -0400
++++ b/hw/avr32/uc3_sim.c	2026-12-03 11:33:21.599465500 -0400
+@@ -0,0 +1,154 @@
++/*
++ * UC3A0512 simulator. Flash and SRAM match avr32elf_uc3a0512.
++ * No USART and no interrupt controller.
++ *
++ * Copyright (c) 2026 AVR32 GNU toolchain project
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/units.h"
++#include "qemu/error-report.h"
++#include "qapi/error.h"
++#include "elf.h"
++#include "exec/address-spaces.h"
++#include "hw/boards.h"
++#include "hw/loader.h"
++#include "hw/qdev-core.h"
++#include "sysemu/reset.h"
++#include "target/avr32/cpu.h"
++
++#define UC3_SIM_FLASH_BASE 0x80000000u
++#define UC3_SIM_FLASH_SIZE (512 * KiB)
++#define UC3_SIM_SRAM_BASE  0x00000000u
++#define UC3_SIM_SRAM_SIZE  (64 * KiB)
++
++struct Uc3SimMachineState {
++    MachineState parent_obj;
++    AVR32ACPU cpu;
++    MemoryRegion flash;
++    MemoryRegion sram;
++    MemoryRegion unmapped;
++    uint32_t entry;
++};
++typedef struct Uc3SimMachineState Uc3SimMachineState;
++
++struct Uc3SimMachineClass {
++    MachineClass parent_class;
++};
++typedef struct Uc3SimMachineClass Uc3SimMachineClass;
++
++#define TYPE_UC3_SIM_MACHINE MACHINE_TYPE_NAME("uc3-sim")
++DECLARE_OBJ_CHECKERS(Uc3SimMachineState, Uc3SimMachineClass,
++                     UC3_SIM_MACHINE, TYPE_UC3_SIM_MACHINE)
++
++static uint64_t uc3_unmapped_read(void *opaque, hwaddr addr, unsigned size)
++{
++    error_report("uc3-sim: unmapped read of %u bytes at 0x%" HWADDR_PRIx,
++                 size, addr);
++    exit(99);
++}
++
++static void uc3_unmapped_write(void *opaque, hwaddr addr, uint64_t value,
++                               unsigned size)
++{
++    error_report("uc3-sim: unmapped write of %u bytes at 0x%" HWADDR_PRIx,
++                 size, addr);
++    exit(99);
++}
++
++static const MemoryRegionOps uc3_unmapped_ops = {
++    .read = uc3_unmapped_read,
++    .write = uc3_unmapped_write,
++    .endianness = DEVICE_BIG_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 8,
++};
++
++static void uc3_sim_reset(void *opaque)
++{
++    Uc3SimMachineState *s = UC3_SIM_MACHINE(opaque);
++
++    s->cpu.env.uc3_sim = true;
++    s->cpu.env.r[AVR32A_PC_REG] = s->entry;
++}
++
++static void uc3_sim_load(Uc3SimMachineState *s, const char *filename)
++{
++    uint64_t entry = 0;
++    ssize_t loaded;
++
++    loaded = load_elf(filename, NULL, NULL, NULL, &entry, NULL, NULL, NULL,
++                      1, EM_AVR32, 0, 0);
++    if (loaded <= 0) {
++        error_report("uc3-sim: could not load %s as a big-endian AVR32 ELF",
++                     filename);
++        exit(1);
++    }
++    s->entry = entry;
++}
++
++static void uc3_sim_init(MachineState *machine)
++{
++    Uc3SimMachineState *s = UC3_SIM_MACHINE(machine);
++    const char *image = machine->firmware;
++
++    if (!image) {
++        image = machine->kernel_filename;
++    }
++    s->entry = UC3_SIM_FLASH_BASE;
++
++    object_initialize_child(OBJECT(machine), "cpu", &s->cpu, machine->cpu_type);
++    qdev_realize(DEVICE(&s->cpu), NULL, &error_fatal);
++
++    memory_region_init_io(&s->unmapped, OBJECT(machine), &uc3_unmapped_ops, s,
++                          "uc3-unmapped", 1ULL << 32);
++    memory_region_add_subregion_overlap(get_system_memory(), 0,
++                                        &s->unmapped, -1);
++
++    memory_region_init_rom(&s->flash, OBJECT(&s->cpu), "uc3-sim.flash",
++                           UC3_SIM_FLASH_SIZE, &error_fatal);
++    memory_region_add_subregion(get_system_memory(), UC3_SIM_FLASH_BASE,
++                                &s->flash);
++
++    memory_region_init_ram(&s->sram, OBJECT(&s->cpu), "uc3-sim.sram",
++                           UC3_SIM_SRAM_SIZE, &error_fatal);
++    memory_region_add_subregion(get_system_memory(), UC3_SIM_SRAM_BASE,
++                                &s->sram);
++
++    if (image) {
++        uc3_sim_load(s, image);
++    }
++    qemu_register_reset(uc3_sim_reset, s);
++}
++
++static void uc3_sim_class_init(ObjectClass *oc, void *data)
++{
++    MachineClass *mc = MACHINE_CLASS(oc);
++
++    mc->desc = "UC3A0512 simulator";
++    mc->init = uc3_sim_init;
++    mc->default_cpu_type = AVR32A_CPU_TYPE_NAME("AVR32EXPC");
++    mc->default_cpus = 1;
++    mc->min_cpus = 1;
++    mc->max_cpus = 1;
++    mc->no_floppy = 1;
++    mc->no_cdrom = 1;
++    mc->no_parallel = 1;
++}
++
++static const TypeInfo uc3_sim_machine_types[] = {
++    {
++        .name = TYPE_UC3_SIM_MACHINE,
++        .parent = TYPE_MACHINE,
++        .instance_size = sizeof(Uc3SimMachineState),
++        .class_size = sizeof(Uc3SimMachineClass),
++        .class_init = uc3_sim_class_init,
++    }
++};
++
++DEFINE_TYPES(uc3_sim_machine_types)
+diff -ruN a/target/avr32/cpu.c b/target/avr32/cpu.c
+--- a/target/avr32/cpu.c	2026-03-04 13:59:47.000000000 -0400
++++ b/target/avr32/cpu.c	2026-12-03 11:26:25.912614700 -0400
+@@ -75,9 +75,6 @@
+ 
+ static void avr32_cpu_reset(DeviceState *dev)
+ {
+-    if(!first_reset) {
+-        printf("[AVR32-CPU] CPU RESET\n");
+-    }
+     CPUState *cs = CPU(dev);
+     AVR32ACPU *cpu = AVR32A_CPU(cs);
+     AVR32ACPUClass* acc = AVR32A_CPU_GET_CLASS(dev);
+@@ -112,8 +109,6 @@
+         env->r[i] = 0;
+     }
+ 
+-    printf("RESET 2\n");
+-
+     env->r[AVR32A_PC_REG] = 0x80000000;
+     env->r[AVR32A_LR_REG] = 0;
+     env->r[AVR32A_SP_REG] = 0;
+@@ -121,10 +116,8 @@
+ 
+ static ObjectClass* avr32_cpu_class_by_name(const char *cpu_model)
+ {
+-    ObjectClass *oc;
+-    printf("[AVR32-TODO] avr32_cpu_class_by_name: %s\n", cpu_model);
+-    oc = object_class_by_name(AVR32A_CPU_TYPE_NAME("AVR32EXPC"));
+-    return oc;
++    (void)cpu_model;
++    return object_class_by_name(AVR32A_CPU_TYPE_NAME("AVR32EXPC"));
+ }
+ static bool avr32_cpu_has_work(CPUState *cs)
+ {
+@@ -208,7 +201,6 @@
+ 
+ static void avr32a_cpu_class_init(ObjectClass *oc, void *data)
+ {
+-    printf("CPU-INIT!\n");
+     AVR32ACPUClass *acc = AVR32A_CPU_CLASS(oc);
+     CPUClass *cc = CPU_CLASS(oc);
+     DeviceClass *dc = DEVICE_CLASS(oc);
+diff -ruN a/target/avr32/cpu.h b/target/avr32/cpu.h
+--- a/target/avr32/cpu.h	2026-12-03 10:42:18.167320600 -0400
++++ b/target/avr32/cpu.h	2026-12-03 11:26:05.728685200 -0400
+@@ -91,6 +91,9 @@
+     uint64_t autovector;
+     int isInInterrupt;
+ 
++    /* uc3-sim ends an illegal instruction with process status 99. */
++    bool uc3_sim;
++
+ } CPUAVR32AState;
+ 
+ struct ArchCPU {
+diff -ruN a/target/avr32/helper.c b/target/avr32/helper.c
+--- a/target/avr32/helper.c	2026-03-04 13:59:47.000000000 -0400
++++ b/target/avr32/helper.c	2026-12-03 11:26:08.572485700 -0400
+@@ -24,6 +24,7 @@
+ #include "exec/helper-proto.h"
+ #include "hw/avr32/boot.h"
+ #include "qemu/qemu-print.h"
++#include "qemu/error-report.h"
+ 
+ static inline void raise_exception(CPUAVR32AState *env, int index,
+         uintptr_t retaddr);
+@@ -39,6 +40,11 @@
+ 
+ void helper_raise_illegal_instruction(CPUAVR32AState *env)
+ {
++    if (env->uc3_sim) {
++        error_report("uc3-sim: illegal instruction at 0x%08x",
++                     env->r[AVR32A_PC_REG]);
++        exit(99);
++    }
+     qemu_fprintf(stderr, "[%s] Illegal instruction @ %#010x\n", __FUNCTION__, env->r[AVR32A_PC_REG]);
+     raise_exception(env, 23, 0);
+ }

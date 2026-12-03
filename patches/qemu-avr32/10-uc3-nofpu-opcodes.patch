@@ -1,0 +1,248 @@
+diff -ruN a/target/avr32/insn.decode b/target/avr32/insn.decode
+--- a/target/avr32/insn.decode
++++ b/target/avr32/insn.decode
+@@ -77,6 +77,7 @@
+ &ldinsb             rp rd part disp12
+ &ldinsh             rp rd part disp12
+ &rp_rd_disp12       rp rd disp12
++&macwh_d            rx ry y rd
+ 
+ @op_rd              ... .... ..... rd:4
+ @op_rd_imm8         ... . imm8:8 rd:4                           &rd_imm8
+@@ -139,6 +140,7 @@
+ @op_ldinsb          ... rp:4 ..... rd:4 .. part:2 disp12:12     &ldinsb
+ @op_ldinsh          ... rp:4 ..... rd:4 ... part:1 disp12:12    &ldinsh
+ @op_rp_rd_disp12    ... rp:4 ..... rd:4 .... disp12:12          &rp_rd_disp12
++@op_macwh_d         ... rx:4 ..... ry:4 .... .... ... y:1 rd:3 . &macwh_d
+ 
+ ABS             010 1110 00100 ....                          @op_rd
+ ACALL           110 1 ........ 0000                          @op_disp8
+@@ -291,6 +293,7 @@
+ MACSD           111 .... 00000 .... 0000 0101 0100 ....     @op_rd_rx_ry
+ MACSATHHW       111 .... 00000 .... 0000 0110 10 . . ....   @op_rx_ry_x_y_rd
+ MACUD           111 .... 00000 .... 0000 0111 0100 ....     @op_rd_rx_ry
++MACWH_D         111 .... 00000 .... 00001100100 . ... 0     @op_macwh_d
+ 
+ MAX             111 .... 00000 .... 0000 1100 0100 ....     @op_rd_rx_ry
+ 
+@@ -395,6 +398,7 @@
+ STW_f2          000 .... 01101 ....                         @op_rp_rs
+ STW_f3          100 .... 1 .... ....                        @op_rs_rp_disp4
+ STW_f4          111 .... 10100 .... ................        @op_rp_rs_imm16
++STCOND          111 .... 10111 .... ................        @op_rp_rs_imm16
+ STW_f5          111 .... 00000 .... 0000 1001 00 .. ....    @op_rd_rx_ry_sa
+ STWcond         111 .... 11111 .... .... 101 .........      @op_rd_rp_cond4_disp9
+ 
+diff -ruN a/target/avr32/translate.c b/target/avr32/translate.c
+--- a/target/avr32/translate.c
++++ b/target/avr32/translate.c
+@@ -2205,8 +2205,38 @@
+     return true;
+ }
+ 
+-//TODO: implement MACWH.D insn
+-
++static bool trans_MACWH_D(DisasContext *ctx, arg_MACWH_D *a)
++{
++    TCGv_i64 acc = tcg_temp_new_i64();
++    TCGv_i64 prod = tcg_temp_new_i64();
++    TCGv_i64 word = tcg_temp_new_i64();
++    TCGv_i64 half64 = tcg_temp_new_i64();
++    TCGv_i64 sum = tcg_temp_new_i64();
++    TCGv half = tcg_temp_new_i32();
++    int rd = a->rd << 1;
++
++    /* Bits 63:16 of the register pair are the signed 48-bit accumulator. */
++    tcg_gen_concat_i32_i64(acc, cpu_r[rd], cpu_r[rd + 1]);
++    tcg_gen_sari_i64(acc, acc, 16);
++
++    tcg_gen_ext_i32_i64(word, cpu_r[a->rx]);
++    if (a->y) {
++        tcg_gen_sari_i32(half, cpu_r[a->ry], 16);
++    } else {
++        tcg_gen_ext16s_i32(half, cpu_r[a->ry]);
++    }
++    tcg_gen_ext_i32_i64(half64, half);
++    tcg_gen_mul_i64(prod, word, half64);
++    tcg_gen_add_i64(sum, acc, prod);
++    /* Wrap to 48 bits, then shift so the low 16 bits of Rd are zero. */
++    tcg_gen_andi_i64(sum, sum, ((1ULL << 48) - 1));
++    tcg_gen_shli_i64(sum, sum, 16);
++    tcg_gen_extr_i64_i32(cpu_r[rd], cpu_r[rd + 1], sum);
++
++    ctx->base.pc_next += 4;
++    return true;
++}
++
+ static bool trans_MAX(DisasContext *ctx, arg_MAX *a){
+     TCGLabel *if_1 = gen_new_label();
+     TCGLabel *else_1 = gen_new_label();
+@@ -2254,39 +2284,57 @@
+     return true;
+ }
+ 
+-//TODO: add tests
+-static bool trans_MEMC(DisasContext *ctx, arg_MEMC *a)
+-{
+-    TCGv addr = tcg_temp_new_i32();
+-    TCGv mem_word = tcg_temp_new_i32();
+-    TCGv mask = tcg_temp_new_i32();
+-
+-    tcg_gen_movi_i32(addr, a->imm15);
+-    tcg_gen_shli_i32(addr, addr, 2);
+-    tcg_gen_qemu_ld_i32(mem_word, addr, 0, MO_UW);
+-
+-    tcg_gen_movi_i32(mask, 0xFFFFFFFE);
+-    tcg_gen_rotli_i32(mask, mask, a->bp5);
+-    tcg_gen_and_i32(mem_word, mem_word, mask);
+-
+-    tcg_gen_qemu_st_i32(mem_word, addr, 0, MO_UW);
+-
+-    ctx->base.pc_next += 4;
+-    return true;
+-}
+-
+-static bool trans_MEMS_bp5_imm15(DisasContext *ctx, arg_MEMS_bp5_imm15 *a)
+-{
+-    //TODO: implement
+-    return false;
+-}
+-
+-static bool trans_MEMT_bp5_imm15(DisasContext *ctx, arg_MEMT_bp5_imm15 *a)
+-{
+-    //TODO: implement
+-    return false;
+-}
+-
++/* Signed 15-bit immediate, shifted left by 2. Addresses -65536..65532. */
++static int32_t avr32_rmw_addr(int imm15)
++{
++    int32_t addr = imm15 & 0x7fff;
++
++    if (addr & 0x4000) {
++        addr |= ~0x7fff;
++    }
++    return addr << 2;
++}
++
++/* bitop: 0 clear (memc), 1 set (mems), 2 toggle (memt). */
++static void gen_rmw_bit(DisasContext *ctx, int imm15, int bp5, int bitop)
++{
++    TCGv addr = tcg_temp_new_i32();
++    TCGv mem_word = tcg_temp_new_i32();
++    TCGv bit = tcg_temp_new_i32();
++
++    tcg_gen_movi_i32(addr, avr32_rmw_addr(imm15));
++    tcg_gen_qemu_ld_i32(mem_word, addr, 0, MO_BEUL);
++    tcg_gen_movi_i32(bit, (int32_t)(1u << bp5));
++    if (bitop == 0) {
++        tcg_gen_andc_i32(mem_word, mem_word, bit);
++    } else if (bitop == 1) {
++        tcg_gen_or_i32(mem_word, mem_word, bit);
++    } else {
++        tcg_gen_xor_i32(mem_word, mem_word, bit);
++    }
++    tcg_gen_qemu_st_i32(mem_word, addr, 0, MO_BEUL);
++    ctx->base.pc_next += 4;
++}
++
++//TODO: add tests
++static bool trans_MEMC(DisasContext *ctx, arg_MEMC *a)
++{
++    gen_rmw_bit(ctx, a->imm15, a->bp5, 0);
++    return true;
++}
++
++static bool trans_MEMS_bp5_imm15(DisasContext *ctx, arg_MEMS_bp5_imm15 *a)
++{
++    gen_rmw_bit(ctx, a->imm15, a->bp5, 1);
++    return true;
++}
++
++static bool trans_MEMT_bp5_imm15(DisasContext *ctx, arg_MEMT_bp5_imm15 *a)
++{
++    gen_rmw_bit(ctx, a->imm15, a->bp5, 2);
++    return true;
++}
++
+ static bool trans_MFSR(DisasContext *ctx, arg_MFSR *a){
+     TCGv sr = tcg_temp_new_i32();
+     if((a->sr)== 0){
+@@ -3359,11 +3407,20 @@
+     return true;
+ }
+ 
+-//TODO: implement
+-static bool trans_SLEEP(DisasContext *ctx, arg_SLEEP *a)
+-{
+-    return false;
+-}
++static bool trans_SLEEP(DisasContext *ctx, arg_SLEEP *a)
++{
++    /*
++     * Op8 selects an implementation-defined activity mode. On UC3 that mode
++     * waits for an interrupt. This model has no interrupt controller, so the
++     * instruction continues after the one side effect the architecture
++     * specifies for every implementation: bit 7 of Op8 clears SR[GM].
++     */
++    if (a->op8 & 0x80) {
++        tcg_gen_movi_i32(cpu_sflags[sflagGM], 0);
++    }
++    ctx->base.pc_next += 4;
++    return true;
++}
+ 
+ static bool trans_SR(DisasContext *ctx, arg_SR *a){
+     TCGv reg = tcg_temp_new_i32();
+@@ -3600,8 +3657,30 @@
+     return true;
+ }
+ 
+-//TODO: Add STCOND
+-
++static bool trans_STCOND(DisasContext *ctx, arg_STCOND *a)
++{
++    TCGLabel *skip = gen_new_label();
++    TCGv addr = tcg_temp_new_i32();
++    int disp = a->imm16;
++
++    if (disp & 0x8000) {
++        disp |= 0xffff0000;
++    }
++
++    /*
++     * doc32000: Z <- L, and the word is stored only when L is set.
++     * L itself is left unchanged. rete is what clears L.
++     */
++    tcg_gen_mov_i32(cpu_sflags[sflagZ], cpu_sflags[sflagL]);
++    tcg_gen_brcondi_i32(TCG_COND_EQ, cpu_sflags[sflagL], 0, skip);
++    tcg_gen_addi_i32(addr, cpu_r[a->rp], disp);
++    tcg_gen_qemu_st_i32(cpu_r[a->rs], addr, 0, MO_BEUL);
++    gen_set_label(skip);
++
++    ctx->base.pc_next += 4;
++    return true;
++}
++
+ static bool trans_STDSP(DisasContext *ctx, arg_STDSP *a){
+     TCGv ptr = tcg_temp_new_i32();
+     tcg_gen_mov_i32(ptr, cpu_r[SP_REG]);
+diff -ruN a/target/avr32/disas.c b/target/avr32/disas.c
+--- a/target/avr32/disas.c
++++ b/target/avr32/disas.c
+@@ -248,6 +248,7 @@
+ INSN(MACSD,             MACSD,     "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
+ INSN(MACSATHHW,         MACSATHHW,     "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
+ INSN(MACUD,             MACUd,     "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MACWH_D,           MACWH.D,   "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
+ 
+ INSN(MAX,                MAX,       "%s, %s, %s",                  REG(a->rd), REG(a->rx), REG(a->ry))
+ 
+@@ -347,6 +348,7 @@
+ INSN(STM,   STM,                "%d, rp: %s, list: 0x%04x",         a->op, REG(a->rp), a->list)
+ INSN(STW_f3, STW,               "%s, %s, 0x%04x",                   REG(a->rp), REG(a->rs), a->disp4)
+ INSN(STW_f4, STW,               "%s, %s, 0x%04x",                   REG(a->rp), REG(a->rs), a->imm16)
++INSN(STCOND, stcond,           "%s, %s, 0x%04x",                   REG(a->rp), REG(a->rs), a->imm16)
+ INSN(STW_f5, STW,               "%s, %s, %s",                       REG(a->rx), REG(a->ry), REG(a->rd))
+ INSN(STW_f2, STW,               "%s, %s",                           REG(a->rp), REG(a->rs))
+ INSN(STW_f1, STW,               "%s, %s",                           REG(a->rp), REG(a->rs))

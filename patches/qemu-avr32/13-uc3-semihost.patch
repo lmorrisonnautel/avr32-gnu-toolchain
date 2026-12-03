@@ -1,0 +1,115 @@
+diff -ruN a/configs/devices/avr32-softmmu/default.mak b/configs/devices/avr32-softmmu/default.mak
+--- a/configs/devices/avr32-softmmu/default.mak	2026-12-03 11:51:33.378979700 -0400
++++ b/configs/devices/avr32-softmmu/default.mak	2026-12-03 11:41:45.766888200 -0400
+@@ -4,3 +4,5 @@
+ #
+ CONFIG_AVR32EXAMPLE_BOARD=y
+ CONFIG_UC3_SIM=y
++# Required so breakpoint can reach the semihosting console.
++CONFIG_SEMIHOSTING=y
+diff -ruN a/qemu-options.hx b/qemu-options.hx
+--- a/qemu-options.hx	2026-12-03 11:51:25.727688900 -0400
++++ b/qemu-options.hx	2026-12-03 11:47:11.510960600 -0400
+@@ -4664,10 +4664,10 @@
+ DEF("semihosting", 0, QEMU_OPTION_semihosting,
+     "-semihosting    semihosting mode\n",
+     QEMU_ARCH_ARM | QEMU_ARCH_M68K | QEMU_ARCH_XTENSA |
+-    QEMU_ARCH_MIPS | QEMU_ARCH_NIOS2 | QEMU_ARCH_RISCV)
++    QEMU_ARCH_MIPS | QEMU_ARCH_NIOS2 | QEMU_ARCH_RISCV | QEMU_ARCH_AVR32)
+ SRST
+ ``-semihosting``
+-    Enable :ref:`Semihosting` mode (ARM, M68K, Xtensa, MIPS, Nios II, RISC-V only).
++    Enable :ref:`Semihosting` mode (ARM, M68K, Xtensa, MIPS, Nios II, RISC-V, AVR32 only).
+ 
+     .. warning::
+       Note that this allows guest direct access to the host filesystem, so
+@@ -4680,7 +4680,7 @@
+     "-semihosting-config [enable=on|off][,target=native|gdb|auto][,chardev=id][,userspace=on|off][,arg=str[,...]]\n" \
+     "                semihosting configuration\n",
+ QEMU_ARCH_ARM | QEMU_ARCH_M68K | QEMU_ARCH_XTENSA |
+-QEMU_ARCH_MIPS | QEMU_ARCH_NIOS2 | QEMU_ARCH_RISCV)
++QEMU_ARCH_MIPS | QEMU_ARCH_NIOS2 | QEMU_ARCH_RISCV | QEMU_ARCH_AVR32)
+ SRST
+ ``-semihosting-config [enable=on|off][,target=native|gdb|auto][,chardev=id][,userspace=on|off][,arg=str[,...]]``
+     Enable and configure :ref:`Semihosting` (ARM, M68K, Xtensa, MIPS, Nios II, RISC-V
+diff -ruN a/target/avr32/helper.c b/target/avr32/helper.c
+--- a/target/avr32/helper.c	2026-12-03 11:26:08.572485700 -0400
++++ b/target/avr32/helper.c	2026-12-03 11:40:35.587321800 -0400
+@@ -25,6 +25,8 @@
+ #include "hw/avr32/boot.h"
+ #include "qemu/qemu-print.h"
+ #include "qemu/error-report.h"
++#include "semihosting/semihost.h"
++#include "semihosting/console.h"
+ 
+ static inline void raise_exception(CPUAVR32AState *env, int index,
+         uintptr_t retaddr);
+@@ -83,9 +85,32 @@
+ void helper_break(CPUAVR32AState *env)
+ {
+     CPUState *cs = env_cpu(env);
++    uint32_t op = env->r[12];
++    uint32_t arg = env->r[11];
++    uint8_t byte;
++
++    /*
++     * Privileged code. -semihosting enables that path; the userspace
++     * gate stays off unless -semihosting-config asks for it.
++     */
++    if (!semihosting_enabled(false)) {
++        cs->exception_index = EXCP_DEBUG;
++        cpu_loop_exit(cs);
++    }
+ 
+-    cs->exception_index = EXCP_DEBUG;
+-    cpu_loop_exit(cs);
++    switch (op) {
++    case 1:
++        byte = arg & 0xff;
++        qemu_semihosting_console_write(&byte, 1);
++        break;
++    case 2:
++        exit(arg & 0xff);
++        break;
++    default:
++        error_report("uc3-sim: semihosting op %u", op);
++        exit(99);
++        break;
++    }
+ }
+ 
+ int avr32_cpu_memory_rw_debug(CPUState *cs, vaddr addr, uint8_t *buf,
+diff -ruN a/target/avr32/helper.h b/target/avr32/helper.h
+--- a/target/avr32/helper.h	2026-03-04 13:59:47.000000000 -0400
++++ b/target/avr32/helper.h	2026-12-03 11:40:32.105507600 -0400
+@@ -19,7 +19,7 @@
+  */
+ DEF_HELPER_1(raise_illegal_instruction, noreturn, env)
+ DEF_HELPER_1(debug, noreturn, env)
+-DEF_HELPER_1(break, noreturn, env)
++DEF_HELPER_1(break, void, env)
+ DEF_HELPER_4(macsathhw, void, env, i32, i32, i32)
+ 
+ #ifndef QEMU_AVR32_HELPER
+diff -ruN a/target/avr32/translate.c b/target/avr32/translate.c
+--- a/target/avr32/translate.c	2026-12-03 11:07:44.205118400 -0400
++++ b/target/avr32/translate.c	2026-12-03 11:49:01.467822900 -0400
+@@ -705,13 +705,13 @@
+     return true;
+ }
+ 
+-//TODO: Implement according to manual
+ static bool trans_BREAKPOINT(DisasContext *ctx, arg_BREAKPOINT *a){
+-    tcg_gen_movi_tl(cpu_r[PC_REG], ctx->base.pc_next - 2);
+-    gen_helper_debug(cpu_env);
+-    ctx->base.is_jmp = DISAS_EXIT;
++    gen_helper_break(cpu_env);
++    /* A write returns. Exit and debug do not, and leave PC on this insn. */
++    tcg_gen_movi_tl(cpu_r[PC_REG], ctx->base.pc_next + 2);
+     ctx->base.pc_next += 2;
+-    return false;
++    ctx->base.is_jmp = DISAS_EXIT;
++    return true;
+ }
+ 
+ static bool trans_BREV_r(DisasContext *ctx, arg_BREV_r *a){

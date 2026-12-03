@@ -1,0 +1,549 @@
+diff -ruN a/target/avr32/disas.c b/target/avr32/disas.c
+--- a/target/avr32/disas.c	2026-12-03 10:42:17.691962900 -0400
++++ b/target/avr32/disas.c	2026-12-03 11:07:02.775314700 -0400
+@@ -112,6 +112,7 @@
+ INSN(ADD_cond,         ADD_cond,  "%s, %s, [0x%04x], %s",   REG(a->rx), REG(a->ry), a->cond, REG(a->rd))
+ INSN(ADDABS,           ADDABS,      "%s, %s, %s",           REG(a->rd), REG(a->rx), REG(a->ry))
+ INSN(ADDHHW,     ADDHHW,    "%s, %s, %s, %s, %s",     REG(a->rd), REG(a->rx), REG(a->x), REG(a->y), REG(a->rd))
++INSN(SUBHH_W,   subhh.w,   "%s, %s, %s",                 REG(a->rd), REG(a->rx), REG(a->ry))
+ 
+ INSN(AND_f1,    AND,      "%s, %s",                         REG(a->rd), REG(a->rs))
+ INSN(AND_f2,    AND,      "%s, %s, %s, 02%04x",             REG(a->rd), REG(a->rx), REG(a->ry), a->sa5)
+@@ -277,6 +278,15 @@
+ INSN(MUL_f2, MUL,       "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
+ INSN(MUL_f3, MUL,       "%s, %s, 0x%04x",               REG(a->rd), REG(a->rs), a->imm8)
+ INSN(MULHHW, MULHHW,       "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MULNHH_W, mulnhh.w,   "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MULSATHH_H, mulsathh.h, "%s, %s, %s",                   REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MULSATHH_W, mulsathh.w, "%s, %s, %s",                   REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MULSATRNDHH_H, mulsatrndhh.h, "%s, %s, %s",             REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MULSATRNDWH_W, mulsatrndwh.w, "%s, %s, %s",             REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MULSATWH_W, mulsatwh.w, "%s, %s, %s",                   REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MULNWH_D, mulnwh.d,   "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MULWH_D,  mulwh.d,    "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(MULS_D,   muls.d,     "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
+ INSN(MULUD, MUL,       "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
+ 
+ INSN(MUSFR,      MUSFR,        "%s",                            REG(a->rs))
+@@ -312,6 +322,14 @@
+ INSN(RSUB_f2,   RSUB,        "%s, %s, 0x%04x",          REG(a->rd), REG(a->rs), a->imm8)
+ INSN(RSUBc,   RSUBc,        "%s, %d",                          REG(a->rd), a->imm8)
+ 
++INSN(SATADD_H, satadd.h, "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(SATADD_W, satadd.w, "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(SATSUB_H, satsub.h, "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(SATSUB_W, satsub.w, "%s, %s, %s",                     REG(a->rd), REG(a->rx), REG(a->ry))
++INSN(SATSUB_W2, satsub.w, "%s, %s, 0x%04x",                 REG(a->rd), REG(a->rs), a->imm16)
++INSN(SATS,    sats,     "%s, bp5: 0x%04x, sa5: 0x%02x",     REG(a->rd), a->bp5, a->sa5)
++INSN(SATRNDS, satrnds,  "%s, bp5: 0x%04x, sa5: 0x%02x",     REG(a->rd), a->bp5, a->sa5)
++INSN(SATRNDU, satrndu,  "%s, bp5: 0x%04x, sa5: 0x%02x",     REG(a->rd), a->bp5, a->sa5)
+ INSN(SATU,   SATU,       "%s, bp5: 0x%04x, sa5: 0x%02x",         REG(a->rd), a->bp5, a->sa5)
+ 
+ INSN(SBC,   SBC,        "%s, %s, %s",                           REG(a->rd), REG(a->rx), REG(a->ry))
+diff -ruN a/target/avr32/insn.decode b/target/avr32/insn.decode
+--- a/target/avr32/insn.decode	2026-12-03 10:28:24.153498700 -0400
++++ b/target/avr32/insn.decode	2026-12-03 11:08:08.494609400 -0400
+@@ -78,6 +78,7 @@
+ &ldinsh             rp rd part disp12
+ &rp_rd_disp12       rp rd disp12
+ &macwh_d            rx ry y rd
++&rx_ry_y_rd         rx ry y rd
+ 
+ @op_rd              ... .... ..... rd:4
+ @op_rd_imm8         ... . imm8:8 rd:4                           &rd_imm8
+@@ -141,6 +142,7 @@
+ @op_ldinsh          ... rp:4 ..... rd:4 ... part:1 disp12:12    &ldinsh
+ @op_rp_rd_disp12    ... rp:4 ..... rd:4 .... disp12:12          &rp_rd_disp12
+ @op_macwh_d         ... rx:4 ..... ry:4 .... .... ... y:1 rd:3 . &macwh_d
++@op_rx_ry_y_rd      ... rx:4 ..... ry:4 .... .... ... y:1 rd:4   &rx_ry_y_rd
+ 
+ ABS             010 1110 00100 ....                          @op_rd
+ ACALL           110 1 ........ 0000                          @op_disp8
+@@ -153,6 +155,7 @@
+ #ADD_rrir       111 .... 00000 .... 0000 0000 00 .. ....     @op_rx_ry_imm_rd
+ ADDABS          111 .... 00000 .... 0000 11100100 ....       @op_rd_rx_ry
+ ADDHHW          111 .... 00000 .... 0000 1110 00 . . ....    @op_rx_ry_x_y_rd
++SUBHH_W         111 .... 00000 .... 00001111 00 . . ....    @op_rx_ry_x_y_rd
+ 
+ AND_f1          000 .... 00110 ....                          @op_rs_rd
+ AND_f2          111 .... 11110 .... 0000000 ..... ....      @op_rd_rx_ry_sa5
+@@ -324,6 +327,15 @@
+ MUL_f3          111 .... 00000 .... 0001 0000 ........      @op_rd_rs_imm8
+ 
+ MULHHW          111 .... 00000 .... 00000111 10 . . ....    @op_rx_ry_x_y_rd
++MULNHH_W        111 .... 00000 .... 00000001 10 . . ....    @op_rx_ry_x_y_rd
++MULSATHH_H      111 .... 00000 .... 00001000 10 . . ....    @op_rx_ry_x_y_rd
++MULSATHH_W      111 .... 00000 .... 00001001 10 . . ....    @op_rx_ry_x_y_rd
++MULSATRNDHH_H   111 .... 00000 .... 00001010 10 . . ....    @op_rx_ry_x_y_rd
++MULSATRNDWH_W   111 .... 00000 .... 00001011100 . ....      @op_rx_ry_y_rd
++MULSATWH_W      111 .... 00000 .... 00001110100 . ....      @op_rx_ry_y_rd
++MULNWH_D        111 .... 00000 .... 00000010100 . ... 0     @op_macwh_d
++MULWH_D         111 .... 00000 .... 00001101100 . ... 0     @op_macwh_d
++MULS_D          111 .... 00000 .... 0000 01000100 ....      @op_rd_rx_ry
+ MULUD           111 .... 00000 .... 0000 01100100 ....      @op_rd_rx_ry
+ 
+ 
+@@ -359,6 +371,14 @@
+ RSUB_f2 111 .... 00000 .... 0001 0001 ........      @op_rd_rs_imm8
+ RSUBc           111 1101 11011 .... 0000 .... ........      @op_rd_cond4_imm8
+ 
++SATADD_H        111 .... 00000 .... 0000 00101100 ....      @op_rd_rx_ry
++SATADD_W        111 .... 00000 .... 0000 00001100 ....      @op_rd_rx_ry
++SATSUB_H        111 .... 00000 .... 0000 00111100 ....      @op_rd_rx_ry
++SATSUB_W        111 .... 00000 .... 0000 00011100 ....      @op_rd_rx_ry
++SATSUB_W2       111 .... 01101 .... ................        @op_rs_rd_imm16
++SATS            111 1000 11011 .... 0000 00 ..... .....     @op_rd_bp5_sa5
++SATRNDS         111 1001 11011 .... 0000 00 ..... .....     @op_rd_bp5_sa5
++SATRNDU         111 1001 11011 .... 0000 01 ..... .....     @op_rd_bp5_sa5
+ SATU            111 1000 11011 .... 0000 01 ..... .....     @op_rd_bp5_sa5
+ 
+ SBC             111 .... 00000 .... 0000 0001 0100 ....     @op_rd_rx_ry
+diff -ruN a/target/avr32/translate.c b/target/avr32/translate.c
+--- a/target/avr32/translate.c	2026-12-03 10:28:24.184013900 -0400
++++ b/target/avr32/translate.c	2026-12-03 11:07:44.205118400 -0400
+@@ -2512,6 +2512,445 @@
+     return true;
+ }
+ 
++static void gen_sext_half(TCGv dest, TCGv src, int high)
++{
++    if (high) {
++        tcg_gen_sari_i32(dest, src, 16);
++    } else {
++        tcg_gen_ext16s_i32(dest, src);
++    }
++}
++
++/* (Rd+1:Rd)[63:16] <- product, Rd[15:0] <- 0. product fits in signed 48 bits. */
++static void gen_mul_wh_pair(TCGv rx, TCGv ry, int high, int rd, bool negate)
++{
++    TCGv half = tcg_temp_new_i32();
++    TCGv_i64 a = tcg_temp_new_i64();
++    TCGv_i64 b = tcg_temp_new_i64();
++    TCGv_i64 prod = tcg_temp_new_i64();
++
++    gen_sext_half(half, ry, high);
++    tcg_gen_ext_i32_i64(a, rx);
++    tcg_gen_ext_i32_i64(b, half);
++    tcg_gen_mul_i64(prod, a, b);
++    if (negate) {
++        tcg_gen_neg_i64(prod, prod);
++    }
++    tcg_gen_shli_i64(prod, prod, 16);
++    tcg_gen_extr_i64_i32(cpu_r[rd], cpu_r[rd + 1], prod);
++}
++
++/* Q is sticky. Both halfwords equal to -1 is the only saturating product. */
++static void gen_frac_hh_sat(TCGv h1, TCGv h2, TCGv sat)
++{
++    TCGv t = tcg_temp_new_i32();
++
++    tcg_gen_setcondi_i32(TCG_COND_EQ, sat, h1, -32768);
++    tcg_gen_setcondi_i32(TCG_COND_EQ, t, h2, -32768);
++    tcg_gen_and_i32(sat, sat, t);
++}
++
++static void gen_mulsathh_h(TCGv rd, TCGv rx, TCGv ry, int x, int y, bool round)
++{
++    TCGv h1 = tcg_temp_new_i32();
++    TCGv h2 = tcg_temp_new_i32();
++    TCGv prod = tcg_temp_new_i32();
++    TCGv sat = tcg_temp_new_i32();
++    TCGv zero = tcg_constant_i32(0);
++
++    gen_sext_half(h1, rx, x);
++    gen_sext_half(h2, ry, y);
++    gen_frac_hh_sat(h1, h2, sat);
++    tcg_gen_mul_i32(prod, h1, h2);
++    if (round) {
++        tcg_gen_addi_i32(prod, prod, 0x4000);
++    }
++    tcg_gen_sari_i32(prod, prod, 15);
++    tcg_gen_ext16s_i32(prod, prod);
++    tcg_gen_movcond_i32(TCG_COND_NE, rd, sat, zero,
++                        tcg_constant_i32(0x7fff), prod);
++    tcg_gen_or_i32(cpu_sflags[sflagQ], cpu_sflags[sflagQ], sat);
++}
++
++static void gen_mulsathh_w(TCGv rd, TCGv rx, TCGv ry, int x, int y)
++{
++    TCGv h1 = tcg_temp_new_i32();
++    TCGv h2 = tcg_temp_new_i32();
++    TCGv prod = tcg_temp_new_i32();
++    TCGv sat = tcg_temp_new_i32();
++    TCGv zero = tcg_constant_i32(0);
++
++    gen_sext_half(h1, rx, x);
++    gen_sext_half(h2, ry, y);
++    gen_frac_hh_sat(h1, h2, sat);
++    tcg_gen_mul_i32(prod, h1, h2);
++    tcg_gen_shli_i32(prod, prod, 1);
++    tcg_gen_movcond_i32(TCG_COND_NE, rd, sat, zero,
++                        tcg_constant_i32(0x7fffffff), prod);
++    tcg_gen_or_i32(cpu_sflags[sflagQ], cpu_sflags[sflagQ], sat);
++}
++
++static void gen_mulsatwh(TCGv rd, TCGv rx, TCGv ry, int high, bool round)
++{
++    TCGv half = tcg_temp_new_i32();
++    TCGv sat = tcg_temp_new_i32();
++    TCGv t = tcg_temp_new_i32();
++    TCGv narrowed = tcg_temp_new_i32();
++    TCGv_i64 a = tcg_temp_new_i64();
++    TCGv_i64 b = tcg_temp_new_i64();
++    TCGv_i64 prod = tcg_temp_new_i64();
++    TCGv zero = tcg_constant_i32(0);
++
++    gen_sext_half(half, ry, high);
++    tcg_gen_setcondi_i32(TCG_COND_EQ, sat, rx, (int32_t)0x80000000);
++    tcg_gen_setcondi_i32(TCG_COND_EQ, t, half, -32768);
++    tcg_gen_and_i32(sat, sat, t);
++    tcg_gen_ext_i32_i64(a, rx);
++    tcg_gen_ext_i32_i64(b, half);
++    tcg_gen_mul_i64(prod, a, b);
++    if (round) {
++        tcg_gen_addi_i64(prod, prod, 0x4000);
++    }
++    tcg_gen_sari_i64(prod, prod, 15);
++    tcg_gen_extrl_i64_i32(narrowed, prod);
++    tcg_gen_movcond_i32(TCG_COND_NE, rd, sat, zero,
++                        tcg_constant_i32(0x7fffffff), narrowed);
++    tcg_gen_or_i32(cpu_sflags[sflagQ], cpu_sflags[sflagQ], sat);
++}
++
++static void gen_sat_word_flags(TCGv rd, TCGv ovf)
++{
++    tcg_gen_shri_i32(cpu_sflags[sflagN], rd, 31);
++    tcg_gen_setcondi_i32(TCG_COND_EQ, cpu_sflags[sflagZ], rd, 0);
++    tcg_gen_mov_i32(cpu_sflags[sflagV], ovf);
++    tcg_gen_movi_i32(cpu_sflags[sflagC], 0);
++    tcg_gen_or_i32(cpu_sflags[sflagQ], cpu_sflags[sflagQ], ovf);
++}
++
++static void gen_sat_half_flags(TCGv rd, TCGv ovf)
++{
++    TCGv low = tcg_temp_new_i32();
++
++    tcg_gen_shri_i32(cpu_sflags[sflagN], rd, 15);
++    tcg_gen_andi_i32(cpu_sflags[sflagN], cpu_sflags[sflagN], 1);
++    tcg_gen_andi_i32(low, rd, 0xffff);
++    tcg_gen_setcondi_i32(TCG_COND_EQ, cpu_sflags[sflagZ], low, 0);
++    tcg_gen_mov_i32(cpu_sflags[sflagV], ovf);
++    tcg_gen_movi_i32(cpu_sflags[sflagC], 0);
++    tcg_gen_or_i32(cpu_sflags[sflagQ], cpu_sflags[sflagQ], ovf);
++}
++
++/* Saturate a 16-bit signed sum or difference. op_sign selects the rail. */
++static void gen_sat_half(TCGv rd, TCGv sum, TCGv op_sign)
++{
++    TCGv ext = tcg_temp_new_i32();
++    TCGv ovf = tcg_temp_new_i32();
++    TCGv satv = tcg_temp_new_i32();
++    TCGv zero = tcg_constant_i32(0);
++
++    tcg_gen_ext16s_i32(ext, sum);
++    tcg_gen_setcond_i32(TCG_COND_NE, ovf, sum, ext);
++    tcg_gen_movi_i32(satv, 0x7fff);
++    tcg_gen_movcond_i32(TCG_COND_NE, satv, op_sign, zero,
++                        tcg_constant_i32((int32_t)0xffff8000), satv);
++    tcg_gen_movcond_i32(TCG_COND_NE, rd, ovf, zero, satv, ext);
++    gen_sat_half_flags(rd, ovf);
++}
++
++static void gen_satadd_w(TCGv rd, TCGv rx, TCGv ry)
++{
++    TCGv sum = tcg_temp_new_i32();
++    TCGv xs = tcg_temp_new_i32();
++    TCGv ys = tcg_temp_new_i32();
++    TCGv ss = tcg_temp_new_i32();
++    TCGv same = tcg_temp_new_i32();
++    TCGv diff = tcg_temp_new_i32();
++    TCGv ovf = tcg_temp_new_i32();
++    TCGv satv = tcg_temp_new_i32();
++    TCGv zero = tcg_constant_i32(0);
++
++    tcg_gen_add_i32(sum, rx, ry);
++    tcg_gen_shri_i32(xs, rx, 31);
++    tcg_gen_shri_i32(ys, ry, 31);
++    tcg_gen_shri_i32(ss, sum, 31);
++    tcg_gen_xor_i32(same, xs, ys);
++    tcg_gen_setcondi_i32(TCG_COND_EQ, same, same, 0);
++    tcg_gen_xor_i32(diff, xs, ss);
++    tcg_gen_and_i32(ovf, same, diff);
++    /*
++     * doc32000 prints the negative rail as 0x8000000. SATSUB.W in the same
++     * section uses 0x80000000, which is the 32-bit minimum.
++     */
++    tcg_gen_movi_i32(satv, 0x7fffffff);
++    tcg_gen_movcond_i32(TCG_COND_NE, satv, xs, zero,
++                        tcg_constant_i32((int32_t)0x80000000), satv);
++    tcg_gen_movcond_i32(TCG_COND_NE, rd, ovf, zero, satv, sum);
++    gen_sat_word_flags(rd, ovf);
++}
++
++static void gen_satsub_w(TCGv rd, TCGv rx, TCGv ry)
++{
++    TCGv diffv = tcg_temp_new_i32();
++    TCGv xs = tcg_temp_new_i32();
++    TCGv ys = tcg_temp_new_i32();
++    TCGv ss = tcg_temp_new_i32();
++    TCGv xy = tcg_temp_new_i32();
++    TCGv xsdiff = tcg_temp_new_i32();
++    TCGv ovf = tcg_temp_new_i32();
++    TCGv satv = tcg_temp_new_i32();
++    TCGv zero = tcg_constant_i32(0);
++
++    tcg_gen_sub_i32(diffv, rx, ry);
++    tcg_gen_shri_i32(xs, rx, 31);
++    tcg_gen_shri_i32(ys, ry, 31);
++    tcg_gen_shri_i32(ss, diffv, 31);
++    tcg_gen_xor_i32(xy, xs, ys);
++    tcg_gen_xor_i32(xsdiff, xs, ss);
++    tcg_gen_and_i32(ovf, xy, xsdiff);
++    tcg_gen_movi_i32(satv, 0x7fffffff);
++    tcg_gen_movcond_i32(TCG_COND_NE, satv, xs, zero,
++                        tcg_constant_i32((int32_t)0x80000000), satv);
++    tcg_gen_movcond_i32(TCG_COND_NE, rd, ovf, zero, satv, diffv);
++    gen_sat_word_flags(rd, ovf);
++}
++
++/* Arithmetic shift, then optional round, then saturate to bp bits. bp 0 skips. */
++static void gen_sat_bits(int rdreg, int sa, int bp, bool round, bool uns)
++{
++    TCGv src = cpu_r[rdreg];
++    TCGv temp = tcg_temp_new_i32();
++
++    if (sa == 0) {
++        tcg_gen_mov_i32(temp, src);
++    } else {
++        tcg_gen_sari_i32(temp, src, sa);
++        if (round) {
++            TCGv bit = tcg_temp_new_i32();
++
++            tcg_gen_shri_i32(bit, src, sa - 1);
++            tcg_gen_andi_i32(bit, bit, 1);
++            tcg_gen_add_i32(temp, temp, bit);
++        }
++    }
++    if (bp == 0) {
++        tcg_gen_mov_i32(src, temp);
++        return;
++    }
++
++    TCGv narrow = tcg_temp_new_i32();
++    TCGv ovf = tcg_temp_new_i32();
++    TCGv satv = tcg_temp_new_i32();
++    TCGv neg = tcg_temp_new_i32();
++    TCGv zero = tcg_constant_i32(0);
++
++    tcg_gen_setcondi_i32(TCG_COND_LT, neg, temp, 0);
++    if (uns) {
++        tcg_gen_andi_i32(narrow, temp, (int32_t)((1u << bp) - 1));
++        tcg_gen_setcond_i32(TCG_COND_NE, ovf, temp, narrow);
++        tcg_gen_movi_i32(satv, (int32_t)((1u << bp) - 1));
++        tcg_gen_movcond_i32(TCG_COND_NE, satv, neg, zero, zero, satv);
++    } else {
++        tcg_gen_shli_i32(narrow, temp, 32 - bp);
++        tcg_gen_sari_i32(narrow, narrow, 32 - bp);
++        tcg_gen_setcond_i32(TCG_COND_NE, ovf, temp, narrow);
++        tcg_gen_movi_i32(satv, (int32_t)((1u << (bp - 1)) - 1));
++        tcg_gen_movcond_i32(TCG_COND_NE, satv, neg, zero,
++                            tcg_constant_i32((int32_t)(0u - (1u << (bp - 1)))),
++                            satv);
++    }
++    tcg_gen_movcond_i32(TCG_COND_NE, src, ovf, zero, satv, temp);
++    tcg_gen_or_i32(cpu_sflags[sflagQ], cpu_sflags[sflagQ], ovf);
++}
++
++static void gen_subhh_flags(TCGv res, TCGv op1, TCGv op2)
++{
++    TCGv s1 = tcg_temp_new_i32();
++    TCGv s2 = tcg_temp_new_i32();
++    TCGv sr = tcg_temp_new_i32();
++    TCGv t1 = tcg_temp_new_i32();
++    TCGv t2 = tcg_temp_new_i32();
++
++    tcg_gen_shri_i32(s1, op1, 31);
++    tcg_gen_shri_i32(s2, op2, 31);
++    tcg_gen_shri_i32(sr, res, 31);
++    tcg_gen_mov_i32(cpu_sflags[sflagN], sr);
++    tcg_gen_setcondi_i32(TCG_COND_EQ, cpu_sflags[sflagZ], res, 0);
++    tcg_gen_andc_i32(t1, s1, s2);
++    tcg_gen_andc_i32(t1, t1, sr);
++    tcg_gen_andc_i32(t2, s2, s1);
++    tcg_gen_and_i32(t2, t2, sr);
++    tcg_gen_or_i32(cpu_sflags[sflagV], t1, t2);
++    tcg_gen_andc_i32(t1, s2, s1);
++    tcg_gen_and_i32(t2, s2, sr);
++    tcg_gen_or_i32(t1, t1, t2);
++    tcg_gen_andc_i32(t2, sr, s1);
++    tcg_gen_or_i32(cpu_sflags[sflagC], t1, t2);
++}
++
++static bool trans_MULNHH_W(DisasContext *ctx, arg_MULNHH_W *a)
++{
++    TCGv h1 = tcg_temp_new_i32();
++    TCGv h2 = tcg_temp_new_i32();
++
++    gen_sext_half(h1, cpu_r[a->rx], a->x);
++    gen_sext_half(h2, cpu_r[a->ry], a->y);
++    tcg_gen_mul_i32(cpu_r[a->rd], h1, h2);
++    tcg_gen_neg_i32(cpu_r[a->rd], cpu_r[a->rd]);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_MULNWH_D(DisasContext *ctx, arg_MULNWH_D *a)
++{
++    gen_mul_wh_pair(cpu_r[a->rx], cpu_r[a->ry], a->y, a->rd << 1, true);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_MULWH_D(DisasContext *ctx, arg_MULWH_D *a)
++{
++    gen_mul_wh_pair(cpu_r[a->rx], cpu_r[a->ry], a->y, a->rd << 1, false);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_MULS_D(DisasContext *ctx, arg_MULS_D *a)
++{
++    tcg_gen_muls2_i32(cpu_r[a->rd], cpu_r[a->rd + 1],
++                      cpu_r[a->rx], cpu_r[a->ry]);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_MULSATHH_H(DisasContext *ctx, arg_MULSATHH_H *a)
++{
++    gen_mulsathh_h(cpu_r[a->rd], cpu_r[a->rx], cpu_r[a->ry], a->x, a->y, false);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_MULSATHH_W(DisasContext *ctx, arg_MULSATHH_W *a)
++{
++    gen_mulsathh_w(cpu_r[a->rd], cpu_r[a->rx], cpu_r[a->ry], a->x, a->y);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_MULSATRNDHH_H(DisasContext *ctx, arg_MULSATRNDHH_H *a)
++{
++    gen_mulsathh_h(cpu_r[a->rd], cpu_r[a->rx], cpu_r[a->ry], a->x, a->y, true);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_MULSATWH_W(DisasContext *ctx, arg_MULSATWH_W *a)
++{
++    gen_mulsatwh(cpu_r[a->rd], cpu_r[a->rx], cpu_r[a->ry], a->y, false);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_MULSATRNDWH_W(DisasContext *ctx, arg_MULSATRNDWH_W *a)
++{
++    gen_mulsatwh(cpu_r[a->rd], cpu_r[a->rx], cpu_r[a->ry], a->y, true);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_SATADD_H(DisasContext *ctx, arg_SATADD_H *a)
++{
++    TCGv x = tcg_temp_new_i32();
++    TCGv y = tcg_temp_new_i32();
++    TCGv sum = tcg_temp_new_i32();
++    TCGv sign = tcg_temp_new_i32();
++
++    tcg_gen_ext16s_i32(x, cpu_r[a->rx]);
++    tcg_gen_ext16s_i32(y, cpu_r[a->ry]);
++    tcg_gen_add_i32(sum, x, y);
++    tcg_gen_shri_i32(sign, x, 31);
++    gen_sat_half(cpu_r[a->rd], sum, sign);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_SATADD_W(DisasContext *ctx, arg_SATADD_W *a)
++{
++    gen_satadd_w(cpu_r[a->rd], cpu_r[a->rx], cpu_r[a->ry]);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_SATSUB_H(DisasContext *ctx, arg_SATSUB_H *a)
++{
++    TCGv x = tcg_temp_new_i32();
++    TCGv y = tcg_temp_new_i32();
++    TCGv diffv = tcg_temp_new_i32();
++    TCGv sign = tcg_temp_new_i32();
++
++    tcg_gen_ext16s_i32(x, cpu_r[a->rx]);
++    tcg_gen_ext16s_i32(y, cpu_r[a->ry]);
++    tcg_gen_sub_i32(diffv, x, y);
++    tcg_gen_shri_i32(sign, x, 31);
++    gen_sat_half(cpu_r[a->rd], diffv, sign);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_SATSUB_W(DisasContext *ctx, arg_SATSUB_W *a)
++{
++    gen_satsub_w(cpu_r[a->rd], cpu_r[a->rx], cpu_r[a->ry]);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_SATSUB_W2(DisasContext *ctx, arg_SATSUB_W2 *a)
++{
++    TCGv imm = tcg_temp_new_i32();
++    int disp = a->imm16;
++
++    if (disp & 0x8000) {
++        disp |= (int)0xffff0000;
++    }
++    tcg_gen_movi_i32(imm, disp);
++    gen_satsub_w(cpu_r[a->rd], cpu_r[a->rs], imm);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_SATS(DisasContext *ctx, arg_SATS *a)
++{
++    gen_sat_bits(a->rd, a->sa5, a->bp5, false, false);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_SATRNDS(DisasContext *ctx, arg_SATRNDS *a)
++{
++    gen_sat_bits(a->rd, a->sa5, a->bp5, true, false);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_SATRNDU(DisasContext *ctx, arg_SATRNDU *a)
++{
++    gen_sat_bits(a->rd, a->sa5, a->bp5, true, true);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
++static bool trans_SUBHH_W(DisasContext *ctx, arg_SUBHH_W *a)
++{
++    TCGv h1 = tcg_temp_new_i32();
++    TCGv h2 = tcg_temp_new_i32();
++
++    gen_sext_half(h1, cpu_r[a->rx], a->x);
++    gen_sext_half(h2, cpu_r[a->ry], a->y);
++    tcg_gen_sub_i32(cpu_r[a->rd], h1, h2);
++    gen_subhh_flags(cpu_r[a->rd], h1, h2);
++    ctx->base.pc_next += 4;
++    return true;
++}
++
+ static bool trans_MULHHW(DisasContext *ctx, arg_MULHHW *a){
+     TCGv op1 = tcg_temp_new_i32();
+     TCGv op2 = tcg_temp_new_i32();
