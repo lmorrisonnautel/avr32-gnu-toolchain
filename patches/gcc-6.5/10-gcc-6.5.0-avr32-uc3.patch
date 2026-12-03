@@ -19813,7 +19813,7 @@ diff -ruN a/gcc/config/avr32/sync.md b/gcc/config/avr32/sync.md
 +;; write the memory.
 +(define_insn "sync_compare_and_swapsi"
 +  [(set (match_operand:SI 0 "register_operand" "=&r,&r")
-+	(match_operand:SI 1 "memory_operand" "+RKs16,+RKs16"))
++	(match_operand:SI 1 "memory_operand" "+RKs16,RKs16"))
 +   (set (match_dup 1)
 +	(unspec_volatile:SI
 +	  [(match_dup 1)
