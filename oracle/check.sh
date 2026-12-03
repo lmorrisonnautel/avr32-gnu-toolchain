@@ -11,8 +11,9 @@
 # Its mnemonic baseline is oracle/baseline-gcc49, recorded only when
 # ORACLE_RECORD=1. A missing baseline does not compare summaries with GCC 4.4.7.
 # ORACLE_PROFILE=gcc6 checks the GCC 6.5.0 image the same way, compares that
-# same baseline, and also links one -std=c++14 program. GCC 6 inserts a nop
-# at -O0 so a source location still has an instruction. That nop is accepted.
+# same baseline, and also links one -std=c++14 program. At -O0, GCC 6 inserts
+# a nop so a source location still has an instruction, and it may lay a
+# breq/rjmp pair out as one brne. Those two differences are accepted.
 # Any other mnemonic change still fails.
 # ORACLE_RECORD=1 writes that profile's baseline. A missing baseline records
 # once for official and fixes; an existing baseline is compared.
@@ -505,15 +506,43 @@ mismatches=0
 for name in "${names[@]}"; do
     [[ -f ${base}/${name}.sum ]] || fail "missing baseline ${name}.sum"
     actual=${out}/${name}.sum
-    # GCC 6 keeps a source location on a nop when not optimizing. The shared
-    # gcc-4.9 baseline has no such nop. Ignore only that added line.
+    expected=${base}/${name}.sum
+    # GCC 6 at -O0 keeps a source location on a nop, and that layout can
+    # turn "breq; rjmp" into one "brne". The condition is the same.
     if [[ ${profile} == gcc6 && ${name} == *-O0-* ]]; then
-        actual=${out}/${name}.sum.o0
+        filtered=${out}/${name}.sum.o0
         awk 'NR == FNR { keep[$0] = 1; next }
              $2 == "nop" && !($0 in keep) { next }
-             { print }' "${base}/${name}.sum" "${out}/${name}.sum" > "${actual}"
+             { print }' "${expected}" "${out}/${name}.sum" > "${filtered}"
+        normalize() {
+            awk '
+                {
+                    has[$1 SUBSEP $2] = 1
+                    funcs[$1] = 1
+                }
+                END {
+                    for (f in funcs) {
+                        if (has[f SUBSEP "breq"] && has[f SUBSEP "rjmp"] \
+                            && !has[f SUBSEP "brne"]) {
+                            has[f SUBSEP "breq"] = 0
+                            has[f SUBSEP "rjmp"] = 0
+                            has[f SUBSEP "brne"] = 1
+                        }
+                        for (key in has) {
+                            split(key, p, SUBSEP)
+                            if (p[1] == f && has[key])
+                                print p[1], p[2]
+                        }
+                    }
+                }
+            ' "$1" | sort
+        }
+        normalize "${expected}" > "${out}/${name}.sum.base"
+        normalize "${filtered}" > "${out}/${name}.sum.act"
+        expected=${out}/${name}.sum.base
+        actual=${out}/${name}.sum.act
     fi
-    if ! diff -u "${base}/${name}.sum" "${actual}"; then
+    if ! diff -u "${expected}" "${actual}"; then
         echo "oracle: mnemonic summary changed for ${name}" >&2
         mismatches=$((mismatches + 1))
     fi
