@@ -6093,12 +6093,220 @@
 +})
 --- /dev/null
 +++ b/gcc/config/avr32/sync.md
-@@ -0,0 +1,244 @@
-+;;=================================================================
-+;; Atomic operations
-+;;=================================================================
+@@ -0,0 +1,403 @@
++;; Atomics for the single-core, in-order AVR32.
++;;
++;; Aligned words use the architecture's load-linked/store-conditional pair.
++;; ssrf 5 sets the L bit in the status register. An exception, including an
++;; interrupt, clears L. stcond stores only while L is set, then clears L.
++;; The following brne is taken when the store did not happen; that is the
++;; same condition the existing read-modify-write loops use. A compare that
++;; does not match must csrf 5 before leaving, or L stays set and a later
++;; stcond can store without a fresh load.
++;;
++;; There is no CPU fence. UC3 and AP7000 do not reorder memory, so every
++;; memory order is the atomic access plus a compiler barrier. Relaxed
++;; operations emit no barrier. seq_cst, acquire, and release do.
++;;
++;; Bytes and halfwords have no LL/SC of their own. The same word pair
++;; covers them with a big-endian load-shift-mask: the aligned word is
++;; loaded, the field is shifted down (shift = (4 - width - (addr & 3)) * 8),
++;; and stcond writes the word back with only that field replaced. A change
++;; to either the field or the neighboring bytes makes stcond fail and the
++;; loop retries, so the neighbors are not lost. Naturally aligned byte and
++;; halfword loads and stores are single instructions, so the middle end
++;; keeps those as plain accesses. Misaligned objects are left to a libcall.
 +
++(define_expand "mem_thread_fence"
++  [(match_operand:SI 0 "const_int_operand")]
++  ""
++{
++  if ((INTVAL (operands[0]) & MEMMODEL_MASK) == MEMMODEL_RELAXED)
++    DONE;
++  emit_insn (gen_blockage ());
++  DONE;
++})
 +
++(define_expand "mem_signal_fence"
++  [(match_operand:SI 0 "const_int_operand")]
++  ""
++{
++  if ((INTVAL (operands[0]) & MEMMODEL_MASK) == MEMMODEL_RELAXED)
++    DONE;
++  emit_insn (gen_blockage ());
++  DONE;
++})
++
++;; Operand 0 is the boolean result. Operand 1 is the previous value.
++;; Operands 5, 6, and 7 are is_weak and the success and failure memory
++;; models. The loop is the strong form, which is a valid weak form, and
++;; the volatile sequence is a full compiler barrier for every model.
++
++(define_expand "atomic_compare_and_swapsi"
++  [(match_operand:SI 0 "register_operand")
++   (match_operand:SI 1 "register_operand")
++   (match_operand:SI 2 "memory_operand")
++   (match_operand:SI 3 "general_operand")
++   (match_operand:SI 4 "general_operand")
++   (match_operand:SI 5 "const_int_operand")
++   (match_operand:SI 6 "const_int_operand")
++   (match_operand:SI 7 "const_int_operand")]
++  ""
++{
++  rtx mem = operands[2];
++  rtx addr;
++
++  (void) operands[5];
++  (void) operands[6];
++  (void) operands[7];
++
++  if (MEM_ALIGN (mem) < GET_MODE_ALIGNMENT (SImode))
++    FAIL;
++
++  if (!avr32_ks16_memory_operand (mem, SImode))
++    {
++      addr = force_reg (Pmode, XEXP (mem, 0));
++      mem = replace_equiv_address (mem, addr);
++    }
++
++  if (!register_operand (operands[3], SImode))
++    operands[3] = force_reg (SImode, operands[3]);
++  if (!register_operand (operands[4], SImode))
++    operands[4] = force_reg (SImode, operands[4]);
++
++  emit_insn (gen_avr32_atomic_cas_si (operands[0], operands[1], mem,
++				      operands[3], operands[4]));
++  DONE;
++})
++
++(define_insn "avr32_atomic_cas_si"
++  [(set (match_operand:SI 0 "register_operand" "=&r")
++	(unspec_volatile:SI [(const_int 0)] VUNSPEC_SYNC_CMPXCHG))
++   (set (match_operand:SI 1 "register_operand" "=&r")
++	(match_operand:SI 2 "memory_operand" "+RKs16"))
++   (set (match_dup 2)
++	(unspec_volatile:SI
++	  [(match_dup 2)
++	   (match_operand:SI 3 "register_operand" "r")
++	   (match_operand:SI 4 "register_operand" "r")]
++	  VUNSPEC_SYNC_CMPXCHG))]
++  ""
++  "1:\n\tssrf\t5\n\tld.w\t%1, %2\n\tcp.w\t%1, %3\n\tbrne\t2f\n\tstcond\t%2, %4\n\tbrne\t1b\n\tmov\t%0, 1\n\trjmp\t3f\n2:\n\tcsrf\t5\n\tmov\t%0, 0\n3:\n"
++  [(set_attr "length" "48")
++   (set_attr "cc" "clobber")])
++
++(define_mode_iterator ATOMSHORT [QI HI])
++(define_mode_attr atom_gap [(QI "3") (HI "2")])
++(define_mode_attr atom_mask [(QI "255") (HI "65535")])
++
++(define_expand "atomic_compare_and_swap<mode>"
++  [(match_operand:SI 0 "register_operand")
++   (match_operand:ATOMSHORT 1 "register_operand")
++   (match_operand:ATOMSHORT 2 "memory_operand")
++   (match_operand:ATOMSHORT 3 "general_operand")
++   (match_operand:ATOMSHORT 4 "general_operand")
++   (match_operand:SI 5 "const_int_operand")
++   (match_operand:SI 6 "const_int_operand")
++   (match_operand:SI 7 "const_int_operand")]
++  ""
++{
++  rtx mem = operands[2];
++  rtx addr;
++
++  (void) operands[5];
++  (void) operands[6];
++  (void) operands[7];
++
++  if (MEM_ALIGN (mem) < GET_MODE_ALIGNMENT (<MODE>mode))
++    FAIL;
++
++  addr = XEXP (mem, 0);
++  if (!REG_P (addr))
++    {
++      addr = force_reg (Pmode, addr);
++      mem = replace_equiv_address (mem, addr);
++    }
++
++  if (!register_operand (operands[3], <MODE>mode))
++    operands[3] = force_reg (<MODE>mode, operands[3]);
++  if (!register_operand (operands[4], <MODE>mode))
++    operands[4] = force_reg (<MODE>mode, operands[4]);
++
++  emit_insn (gen_avr32_atomic_cas_<mode> (operands[0], operands[1], mem,
++					  operands[3], operands[4]));
++  DONE;
++})
++
++;; %5 word, %6 shift, %7 aligned pointer. %0 is the boolean and is also
++;; the scratch that builds the inserted field. The address register itself
++;; is not written; %p2 prints it without a displacement.
++(define_insn "avr32_atomic_cas_<mode>"
++  [(set (match_operand:SI 0 "register_operand" "=&r")
++	(unspec_volatile:SI [(const_int 0)] VUNSPEC_SYNC_CMPXCHG))
++   (set (match_operand:ATOMSHORT 1 "register_operand" "=&r")
++	(match_operand:ATOMSHORT 2 "memory_operand" "+RKu00"))
++   (set (match_dup 2)
++	(unspec_volatile:ATOMSHORT
++	  [(match_dup 2)
++	   (match_operand:ATOMSHORT 3 "register_operand" "r")
++	   (match_operand:ATOMSHORT 4 "register_operand" "r")]
++	  VUNSPEC_SYNC_CMPXCHG))
++   (clobber (match_scratch:SI 5 "=&r"))
++   (clobber (match_scratch:SI 6 "=&r"))
++   (clobber (match_scratch:SI 7 "=&r"))]
++  ""
++  "mov\t%6, %p2\n\tandl\t%6, 3, COH\n\tmov\t%7, %p2\n\tsub\t%7, %6\n\tmov\t%5, <atom_gap>\n\tsub\t%5, %6\n\tlsl\t%6, %5, 3\n1:\n\tssrf\t5\n\tld.w\t%5, %7[0]\n\tlsr\t%1, %5, %6\n\tandl\t%1, <atom_mask>, COH\n\tmov\t%0, %3\n\tandl\t%0, <atom_mask>, COH\n\tcp.w\t%1, %0\n\tbrne\t2f\n\tmov\t%0, <atom_mask>\n\tlsl\t%0, %0, %6\n\tandn\t%5, %0\n\tmov\t%0, %4\n\tandl\t%0, <atom_mask>, COH\n\tlsl\t%0, %0, %6\n\tor\t%5, %0\n\tstcond\t%7[0], %5\n\tbrne\t1b\n\tmov\t%0, 1\n\trjmp\t3f\n2:\n\tcsrf\t5\n\tmov\t%0, 0\n3:\n"
++  [(set_attr "length" "128")
++   (set_attr "cc" "clobber")])
++
++;; xchg is a single-instruction word exchange. It is a compiler barrier
++;; for every memory model. The address has to be a bare register: xchg
++;; has no displacement.
++(define_expand "atomic_exchangesi"
++  [(match_operand:SI 0 "register_operand")
++   (match_operand:SI 1 "memory_operand")
++   (match_operand:SI 2 "general_operand")
++   (match_operand:SI 3 "const_int_operand")]
++  ""
++{
++  rtx mem = operands[1];
++  rtx addr;
++
++  (void) operands[3];
++
++  if (MEM_ALIGN (mem) < GET_MODE_ALIGNMENT (SImode))
++    FAIL;
++
++  addr = XEXP (mem, 0);
++  if (!REG_P (addr))
++    {
++      addr = force_reg (Pmode, addr);
++      mem = replace_equiv_address (mem, addr);
++    }
++
++  if (!register_operand (operands[2], SImode))
++    operands[2] = force_reg (SImode, operands[2]);
++
++  emit_insn (gen_avr32_atomic_xchg_si (operands[0], mem, operands[2]));
++  DONE;
++})
++
++(define_insn "avr32_atomic_xchg_si"
++  [(set (match_operand:SI 0 "register_operand" "=&r")
++	(unspec_volatile:SI
++	  [(match_operand:SI 1 "memory_operand" "+RKu00")
++	   (match_operand:SI 2 "register_operand" "r")]
++	  VUNSPEC_SYNC_CMPXCHG))
++   (set (match_dup 1)
++	(match_dup 2))]
++  ""
++  "xchg\t%0, %p1, %2"
++  [(set_attr "length" "4")
++   (set_attr "cc" "clobber")])
++
++;; __sync_val_compare_and_swap. Same LL/SC as the C++11 word primitive.
++;; The result is the previous memory value. Both alternatives read and
++;; write the memory.
 +(define_insn "sync_compare_and_swapsi"
 +  [(set (match_operand:SI 0 "register_operand" "=&r,&r")
 +	(match_operand:SI 1 "memory_operand" "+RKs16,+RKs16"))
@@ -6107,21 +6315,11 @@
 +	  [(match_dup 1)
 +	   (match_operand:SI 2 "register_immediate_operand" "r,Ks21")
 +	   (match_operand:SI 3 "register_operand" "r,r")]
-+	  VUNSPEC_SYNC_CMPXCHG))   ]
++	  VUNSPEC_SYNC_CMPXCHG))]
 +  ""
-+  "0:
-+   ssrf\t5
-+   ld.w\t%0,%1
-+   cp.w\t%0,%2
-+   brne\t0f
-+   stcond\t%1, %3
-+   brne\t0b
-+   0:
-+  "
-+  [(set_attr "length" "16,18")
-+   (set_attr "cc" "clobber")]
-+  )
-+ 
++  "1:\n\tssrf\t5\n\tld.w\t%0, %1\n\tcp.w\t%0, %2\n\tbrne\t2f\n\tstcond\t%1, %3\n\tbrne\t1b\n\trjmp\t3f\n2:\n\tcsrf\t5\n3:\n"
++  [(set_attr "length" "40,42")
++   (set_attr "cc" "clobber")])
 +
 +(define_code_iterator atomic_op [plus minus and ior xor])
 +(define_code_attr  atomic_asm_insn [(plus "add") (minus "sub") (and "and") (ior "or") (xor "eor")])
@@ -6289,45 +6487,6 @@
 +  )
 +
 +
-+;(define_insn "sync_<atomic_insn>si"
-+;  [(set (match_operand:SI 0 "memory_operand" "+RKs16")
-+;	(unspec_volatile:SI
-+;         [(atomic_op:SI (match_dup 0)
-+;                        (match_operand:SI 1 "register_operand" "r"))]
-+;         VUNSPEC_SYNC_CMPXCHG))
-+;   (clobber (match_scratch:SI 2 "=&r"))]
-+;  ""
-+;  "0:
-+;   ssrf\t5
-+;   ld.w\t%2,%0
-+;   <atomic_asm_insn>\t%2,%1
-+;   stcond\t%0, %2
-+;   brne\t0b
-+;  "
-+;  [(set_attr "length" "14")
-+;   (set_attr "cc" "clobber")]
-+;  )
-+;
-+;(define_insn "sync_new_<atomic_insn>si"
-+;  [(set (match_operand:SI 1 "memory_operand" "+RKs16")
-+;	(unspec_volatile:SI
-+;         [(atomic_op:SI (match_dup 1)
-+;                        (match_operand:SI 2 "register_operand" "r"))]
-+;         VUNSPEC_SYNC_CMPXCHG))
-+;   (set (match_operand:SI 0 "register_operand" "=&r")
-+;	(atomic_op:SI (match_dup 1)
-+;                      (match_dup 2)))]
-+;  ""
-+;  "0:
-+;   ssrf\t5
-+;   ld.w\t%0,%1
-+;   <atomic_asm_insn>\t%0,%2
-+;   stcond\t%1, %0
-+;   brne\t0b
-+;  "
-+;  [(set_attr "length" "14")
-+;   (set_attr "cc" "clobber")]
-+;  )
 +
 +(define_insn "sync_lock_test_and_setsi"
 +  [ (set (match_operand:SI 0 "register_operand" "=&r")

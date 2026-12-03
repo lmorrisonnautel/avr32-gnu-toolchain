@@ -2,14 +2,18 @@
 # Compile the codegen corpus and check properties of the AVR32 objects.
 # ORACLE_PROFILE=official checks the published 3.4.3.820 image.
 # ORACLE_PROFILE=fixes checks the 4.4.7-fixes image, including the constant
-# mems repair, and uses oracle/baseline-fixes.
+# mems repair and the compare-and-swap lock-bit repair, and uses
+# oracle/baseline-fixes.
 # ORACLE_PROFILE=gcc49 checks the GCC 4.9.4 image: the same UC3 contract,
-# the absolute mems repair, a C++11 language link, one SJLJ throw, and
-# that a direct call and an address load use the call and lda.w pseudos.
+# the absolute mems repair, a C++11 language link, one SJLJ throw,
+# that a direct call and an address load use the call and lda.w pseudos,
+# and that 1, 2, and 4 byte C++11 atomics are inline and lock-free.
 # Its mnemonic baseline is oracle/baseline-gcc49, recorded only when
 # ORACLE_RECORD=1. A missing baseline does not compare summaries with GCC 4.4.7.
 # ORACLE_PROFILE=gcc6 checks the GCC 6.5.0 image the same way, compares that
-# same baseline, and also links one -std=c++14 program.
+# same baseline, and also links one -std=c++14 program. GCC 6 inserts a nop
+# at -O0 so a source location still has an instruction. That nop is accepted.
+# Any other mnemonic change still fails.
 # ORACLE_RECORD=1 writes that profile's baseline. A missing baseline records
 # once for official and fixes; an existing baseline is compared.
 set -euo pipefail
@@ -348,6 +352,28 @@ if [[ ${profile} == fixes || ${profile} == gcc49 || ${profile} == gcc6 ]]; then
     done
 fi
 
+# GCC 4.4.7 compare-and-swap. A mismatch must csrf 5; stcond is what clears
+# the lock when the store is attempted. The official image keeps the leak.
+if [[ ${profile} == fixes ]]; then
+    for opt in O0 O2 Os; do
+        obj=${out}/sync-cas-${opt}.o
+        dis=${out}/sync-cas-${opt}.dis
+        if ! avr32-gcc -mpart=uc3a0512 -"${opt}" -c \
+            "${src}/sync-cas.c" -o "${obj}"; then
+            note "compare-and-swap probe failed to compile at -${opt}"
+            continue
+        fi
+        avr32-objdump -d "${obj}" > "${dis}" || note "compare-and-swap probe failed to disassemble at -${opt}"
+        require_op "${dis}" cas_word ssrf
+        require_op "${dis}" cas_word stcond
+        require_op "${dis}" cas_word csrf
+    done
+    if ! avr32-gcc -mpart=uc3a0512 -O2 \
+        "${src}/sync-cas.c" -o "${out}/sync-cas.elf"; then
+        note "compare-and-swap probe failed to link"
+    fi
+fi
+
 if [[ ${profile} == gcc49 || ${profile} == gcc6 ]]; then
     for opt in O2 Os; do
         if ! avr32-g++ -std=c++11 -fno-exceptions -fno-rtti -mpart=uc3a0512 -"${opt}" \
@@ -405,6 +431,45 @@ if [[ ${profile} == gcc49 || ${profile} == gcc6 ]]; then
         fi
     done
 
+    # Aligned words are ssrf/ld.w/stcond, with csrf when a compare misses.
+    # Bytes and halfwords shift that word. A word exchange is xchg.
+    for opt in O0 O2 Os; do
+        obj=${out}/atomics-${opt}.o
+        dis=${out}/atomics-${opt}.dis
+        if ! avr32-gcc -mpart=uc3a0512 -"${opt}" -c \
+            "${src}/atomics.c" -o "${obj}"; then
+            note "atomic probe failed to compile at -${opt}"
+            continue
+        fi
+        avr32-objdump -d "${obj}" > "${dis}" || note "atomic probe failed to disassemble at -${opt}"
+        for fn in cas_word cas_byte cas_half add_byte add_half; do
+            require_op "${dis}" "${fn}" ssrf
+            require_op "${dis}" "${fn}" stcond
+            require_op "${dis}" "${fn}" csrf
+            forbid_op "${dis}" "${fn}" call
+            forbid_op "${dis}" "${fn}" rcall
+        done
+        for fn in cas_byte cas_half add_byte add_half; do
+            require_op "${dis}" "${fn}" lsr
+        done
+        require_op "${dis}" xchg_word xchg
+        forbid_op "${dis}" xchg_word ssrf
+        require_op "${dis}" add_word ssrf
+        require_op "${dis}" add_word stcond
+        forbid_op "${dis}" add_word call
+        forbid_op "${dis}" add_word rcall
+    done
+    if ! avr32-gcc -mpart=uc3a0512 -O2 \
+        "${src}/atomics.c" -o "${out}/atomics.elf"; then
+        note "atomic probe failed to link"
+    fi
+    for opt in O2 Os; do
+        if ! avr32-g++ -std=c++11 -fno-exceptions -fno-rtti -mpart=uc3a0512 -"${opt}" \
+            "${src}/atomics.cpp" -o "${out}/atomics-cxx-${opt}.elf"; then
+            note "C++11 atomic probe failed to link at -${opt}"
+        fi
+    done
+
     if [[ ${profile} == gcc6 ]]; then
         for opt in O2 Os; do
             if ! avr32-g++ -std=c++14 -fno-exceptions -fno-rtti -mpart=uc3a0512 -"${opt}" \
@@ -436,12 +501,26 @@ if [[ ${profile} == gcc49 && ! -f ${base}/MANIFEST ]]; then
     exit 0
 fi
 
+mismatches=0
 for name in "${names[@]}"; do
     [[ -f ${base}/${name}.sum ]] || fail "missing baseline ${name}.sum"
-    if ! diff -u "${base}/${name}.sum" "${out}/${name}.sum"; then
-        fail "mnemonic summary changed for ${name}"
+    actual=${out}/${name}.sum
+    # GCC 6 keeps a source location on a nop when not optimizing. The shared
+    # gcc-4.9 baseline has no such nop. Ignore only that added line.
+    if [[ ${profile} == gcc6 && ${name} == *-O0-* ]]; then
+        actual=${out}/${name}.sum.o0
+        awk 'NR == FNR { keep[$0] = 1; next }
+             $2 == "nop" && !($0 in keep) { next }
+             { print }' "${base}/${name}.sum" "${out}/${name}.sum" > "${actual}"
+    fi
+    if ! diff -u "${base}/${name}.sum" "${actual}"; then
+        echo "oracle: mnemonic summary changed for ${name}" >&2
+        mismatches=$((mismatches + 1))
     fi
 done
+if [[ ${mismatches} -ne 0 ]]; then
+    fail "${mismatches} mnemonic summaries changed"
+fi
 if [[ ${profile} == gcc49 || ${profile} == gcc6 ]]; then
     echo "oracle: ${#names[@]} summaries match the gcc-4.9 baseline"
 else

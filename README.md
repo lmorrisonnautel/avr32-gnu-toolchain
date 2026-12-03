@@ -62,15 +62,15 @@ Published tags are the names in [`image-tags`](image-tags) for the commit that w
 | `official` | Alias of that recreation, including after a newer port exists. |
 | `latest` | Default CI image. This is the one alias that may move to a newer port. |
 
-`4.4.7-fixes` is the same compiler plus one repair, published by its own workflow rather than [`image-tags`](image-tags): an integer `__builtin_mems` address emits `mems`. `3.4.3.820` and `official` stay on the unrepaired compiler.
+`4.4.7-fixes` is the same compiler plus two repairs, published by its own workflow rather than [`image-tags`](image-tags). An integer `__builtin_mems` address emits `mems`. `__sync_val_compare_and_swap` clears the lock bit with `csrf 5` when the compare misses. `3.4.3.820` and `official` stay on the unrepaired compiler.
 
 `binutils-2.25.1` keeps that same GCC 4.4.7 and Newlib 1.16.0 and builds them with Binutils 2.25.1, so a later compiler has an assembler and linker to land on. Its codegen oracle compares the official mnemonic baseline. `3.4.3.820` and `official` stay on Binutils 2.23.1.
 
-`gcc-4.9` is GCC 4.9.4 and Binutils 2.25.1, still with Newlib 1.16.0. It accepts C++11. Its oracle checks the UC3 contract (alignment, soft-float, interrupts, `crt0`, `setjmp`, `memcpy`), links a C++11 program built with `-fno-exceptions -fno-rtti`, and links one setjmp/longjmp `throw` / `catch`. Its mnemonic snapshot is `oracle/baseline-gcc49`. C++14 and a newer C library are later.
+`gcc-4.9` is GCC 4.9.4 and Binutils 2.25.1, still with Newlib 1.16.0. It accepts C++11. Aligned 1, 2, and 4 byte atomics are lock-free: a word uses `ssrf` / `ld.w` / `stcond`, and a byte or halfword shifts that word. Its oracle checks the UC3 contract (alignment, soft-float, interrupts, `crt0`, `setjmp`, `memcpy`), links a C++11 program built with `-fno-exceptions -fno-rtti`, links one setjmp/longjmp `throw` / `catch`, and checks those atomics. Its mnemonic snapshot is `oracle/baseline-gcc49`. C++14 and a newer C library are later.
 
 `binutils-2.30` keeps that GCC 4.9.4 backend and Newlib 1.16.0 and builds them with Binutils 2.30, the release that was current when GCC 6.5 shipped. Its codegen oracle compares `oracle/baseline-gcc49`. `gcc-4.9` stays on Binutils 2.25.1.
 
-`gcc-6.5` is GCC 6.5.0 and Binutils 2.30, still with Newlib 1.16.0. C++14 is the default dialect. Its oracle runs the gcc-4.9 UC3 contract and compares `oracle/baseline-gcc49`, and it also links a `-std=c++14` program built with `-fno-exceptions -fno-rtti`. Register allocation stays reload, and exceptions stay setjmp/longjmp.
+`gcc-6.5` is GCC 6.5.0 and Binutils 2.30, still with Newlib 1.16.0. C++14 is the default dialect. It has the same lock-free 1, 2, and 4 byte atomics as `gcc-4.9`. Its oracle runs the gcc-4.9 UC3 contract and compares `oracle/baseline-gcc49`, and it also links a `-std=c++14` program built with `-fno-exceptions -fno-rtti`. At `-O0`, GCC 6 adds a `nop` to hold a source location; the oracle accepts that added `nop` and still rejects every other mnemonic change. Register allocation stays reload, and exceptions stay setjmp/longjmp.
 
 Git tag `v3.4.3.820` is the source snapshot for that image. Pushing `main`, pushing a `v*` tag, or running the workflow by hand publishes whatever [`image-tags`](image-tags) lists on that commit. A later port lists its own tags and leaves `3.4.3.820` off the list, so it does not replace the official image. Re-run the workflow on git tag `v3.4.3.820` to publish the official image again.
 
